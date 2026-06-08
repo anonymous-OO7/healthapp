@@ -1,0 +1,130 @@
+// config/healthPermissions.js
+
+export const HEALTH_PERMISSIONS = [
+  {
+    id: 'steps',
+    recordType: 'Steps',
+    accessType: 'read',
+    icon: 'walk',
+    iconColor: '#0066FF',
+    iconBg: '#E3F2FD',
+    title: 'Step Count',
+    shortDesc: 'Daily steps tracking',
+    whatWeAccess: 'Your daily step count data',
+    whyWeNeedIt:
+      'We display your daily step count on the dashboard so you can monitor your movement goals and stay active throughout the day.',
+    benefits: [
+      'Track daily step goals',
+      'Monitor movement trends',
+      'View weekly step history',
+    ],
+  },
+  {
+    id: 'totalCalories',
+    recordType: 'TotalCaloriesBurned',
+    accessType: 'read',
+    icon: 'fire',
+    iconColor: '#FF5722',
+    iconBg: '#FBE9E7',
+    title: 'Total Calories Burned',
+    shortDesc: 'Daily energy expenditure',
+    whatWeAccess: 'Total calories burned including resting metabolism',
+    whyWeNeedIt:
+      'We show your total daily energy expenditure on the dashboard to help you understand how many calories your body burns in a full day.',
+    benefits: [
+      'Understand total energy burn',
+      'Plan diet around activity',
+      'Track calorie trends over time',
+    ],
+  },
+  {
+    id: 'activeCalories',
+    recordType: 'ActiveCaloriesBurned',
+    accessType: 'read',
+    icon: 'lightning-bolt',
+    iconColor: '#FF9800',
+    iconBg: '#FFF3E0',
+    title: 'Active Calories Burned',
+    shortDesc: 'Workout energy expenditure',
+    whatWeAccess: 'Calories burned during physical activity and exercise',
+    whyWeNeedIt:
+      'We separate active calories from total calories so you can see exactly how much energy your workouts and physical activities are burning.',
+    benefits: [
+      'See workout calorie burn',
+      'Distinguish active vs resting burn',
+      'Optimize exercise intensity',
+    ],
+  },
+  {
+    id: 'distance',
+    recordType: 'Distance',
+    accessType: 'read',
+    icon: 'map-marker-distance',
+    iconColor: '#9C27B0',
+    iconBg: '#F3E5F5',
+    title: 'Distance',
+    shortDesc: 'Activity distance tracking',
+    whatWeAccess: 'Distance covered during walks, runs, and activities',
+    whyWeNeedIt:
+      'We display the total distance you cover each day in kilometers, and show distance trends in your weekly and monthly history charts.',
+    benefits: [
+      'Track daily distance covered',
+      'Monitor weekly distance trends',
+      'Set and achieve distance goals',
+    ],
+  },
+  {
+    id: 'heartRate',
+    recordType: 'HeartRate',
+    accessType: 'read',
+    icon: 'heart',
+    iconColor: '#E91E63',
+    iconBg: '#FCE4EC',
+    title: 'Heart Rate',
+    shortDesc: 'Cardiovascular monitoring',
+    whatWeAccess: 'Current, minimum, maximum, and average heart rate readings',
+    whyWeNeedIt:
+      'We display real-time heart rate data on your dashboard including your current, min, max, and average BPM to help you monitor cardiovascular health.',
+    benefits: [
+      'Monitor real-time heart rate',
+      'Track resting heart rate trends',
+      'Understand exercise intensity',
+    ],
+  },
+  {
+    id: 'sleep',
+    recordType: 'SleepSession',
+    accessType: 'read',
+    icon: 'bed',
+    iconColor: '#3F51B5',
+    iconBg: '#E8EAF6',
+    title: 'Sleep Sessions',
+    shortDesc: 'Sleep duration and quality',
+    whatWeAccess: 'Sleep session start and end times from the previous night',
+    whyWeNeedIt:
+      'We read your sleep data from 8 PM the prior evening to 12 PM current day to accurately calculate how long you slept and display it on your dashboard.',
+    benefits: [
+      'Track nightly sleep duration',
+      'Monitor sleep consistency',
+      'Understand sleep patterns over time',
+    ],
+  },
+  {
+    id: 'exercise',
+    recordType: 'ExerciseSession',
+    accessType: 'read',
+    icon: 'dumbbell',
+    iconColor: '#4CAF50',
+    iconBg: '#E8F5E9',
+    title: 'Exercise Sessions',
+    shortDesc: 'Workout tracking',
+    whatWeAccess: 'Exercise session types, duration, and timestamps',
+    whyWeNeedIt:
+      'We calculate your total daily exercise time from logged workout sessions and display it on your dashboard to help you meet your activity goals.',
+    benefits: [
+      'Track total workout time',
+      'Log exercise history',
+      'Monitor weekly activity minutes',
+    ],
+  },
+];

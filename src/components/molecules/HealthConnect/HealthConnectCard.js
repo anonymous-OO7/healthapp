@@ -10,8 +10,11 @@ import Feather from 'react-native-vector-icons/Feather';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useNavigation } from '@react-navigation/native';
 import useHealthConnect from '../../../hooks/useHealthConnect.js';
+import usePermissionFlow from '../../../hooks/usePermissionFlow.js';
+import HealthPermissionModal from '../../HealthPermissionModal/HealthPermissionModal.jsx';
 import styles from './HealthConnectCard.styles';
 
+// ── Helpers ───────────────────────────────────────────────────────────────────
 const StatItem = ({ icon, iconBg, value, unit, label }) => (
   <View style={styles.statCard}>
     <View style={[styles.statIconContainer, { backgroundColor: iconBg }]}>
@@ -26,7 +29,7 @@ const StatItem = ({ icon, iconBg, value, unit, label }) => (
 );
 
 const formatSleepDuration = minutes => {
-  if (minutes === 0) return '0';
+  if (!minutes) return '0';
   const hours = Math.floor(minutes / 60);
   const mins = minutes % 60;
   if (hours === 0) return `${mins}m`;
@@ -59,8 +62,10 @@ const StatusItem = ({ done, text }) => (
   </View>
 );
 
+// ── Main ──────────────────────────────────────────────────────────────────────
 const HealthConnectCard = () => {
   const navigation = useNavigation();
+
   const {
     isLoading,
     sdkAvailable,
@@ -68,13 +73,35 @@ const HealthConnectCard = () => {
     healthData,
     error,
     refresh,
-    requestHealthPermissions,
+    checkGrantedPermissions,
     openHealthConnect,
     installHealthConnect,
   } = useHealthConnect();
 
   const [lastSync, setLastSync] = useState(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // ── Permission Flow ────────────────────────────────────────────────────────
+  const {
+    isFlowVisible,
+    currentPermission,
+    currentIndex,
+    totalCount,
+    isRequesting,
+    startFlow,
+    handleAllow,
+    handleSkip,
+    handleDenyAll,
+  } = usePermissionFlow({
+    onComplete: async ({ granted, deniedAll }) => {
+      if (deniedAll || granted.length === 0) return;
+
+      // Re-check what was actually granted then fetch data
+      await checkGrantedPermissions();
+      await refresh();
+      setLastSync(new Date());
+    },
+  });
 
   useEffect(() => {
     if (!isLoading && permissionsGranted) {
@@ -89,17 +116,7 @@ const HealthConnectCard = () => {
     setIsRefreshing(false);
   };
 
-  const handlePermissionRequest = async () => {
-    const granted = await requestHealthPermissions();
-    if (granted) {
-      await refresh();
-    }
-  };
-
-  const handleViewHistory = () => {
-    navigation.navigate('HealthHistory');
-  };
-
+  // ── Guards ─────────────────────────────────────────────────────────────────
   if (Platform.OS !== 'android') {
     return (
       <View style={styles.container}>
@@ -156,9 +173,23 @@ const HealthConnectCard = () => {
     );
   }
 
+  // ── No permissions yet — show guided flow entry ────────────────────────────
   if (!permissionsGranted) {
     return (
       <View style={styles.container}>
+        {/* The step-by-step modal */}
+        <HealthPermissionModal
+          visible={isFlowVisible}
+          permission={currentPermission}
+          currentIndex={currentIndex}
+          totalCount={totalCount}
+          onAllow={handleAllow}
+          onSkip={handleSkip}
+          onDenyAll={handleDenyAll}
+          isRequesting={isRequesting}
+        />
+
+        {/* Entry card */}
         <View style={styles.permissionCard}>
           <View
             style={[
@@ -172,24 +203,28 @@ const HealthConnectCard = () => {
               color="#0066FF"
             />
           </View>
-          <Text style={styles.permissionTitle}>Permission Required</Text>
+
+          <Text style={styles.permissionTitle}>Health Access Needed</Text>
           <Text style={styles.permissionDescription}>
-            Allow access to your health data to track steps, calories, heart
-            rate, and more.
+            We'll show you each permission one at a time and explain exactly
+            what data we read and why — before asking for access.
           </Text>
-          <StatusItem done={true} text="Health Connect installed" />
-          <StatusItem done={false} text="Permissions not granted" />
-          <Pressable
-            style={styles.permissionButton}
-            onPress={handlePermissionRequest}
-          >
-            <Text style={styles.permissionButtonText}>Grant Permissions</Text>
+
+          <StatusItem done={true} text="Health Connect is installed" />
+          <StatusItem done={false} text="Permissions not yet granted" />
+
+          {/* Only entry point — starts the modal flow */}
+          <Pressable style={styles.permissionButton} onPress={startFlow}>
+            <Text style={styles.permissionButtonText}>
+              Review & Grant Permissions
+            </Text>
           </Pressable>
+
           <Pressable
             style={[styles.permissionButton, styles.secondaryButton]}
             onPress={openHealthConnect}
           >
-            <Text style={styles.secondaryButtonText}>Open Settings</Text>
+            <Text style={styles.secondaryButtonText}>Manage in Settings</Text>
           </Pressable>
         </View>
       </View>
@@ -213,6 +248,7 @@ const HealthConnectCard = () => {
     );
   }
 
+  // ── Dashboard ──────────────────────────────────────────────────────────────
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>
@@ -229,10 +265,11 @@ const HealthConnectCard = () => {
             <Text style={styles.headerSubtitle}>Today's Activity</Text>
           </View>
         </View>
+
         <View style={{ flexDirection: 'row' }}>
           <Pressable
             style={[styles.refreshButton, { marginRight: 8 }]}
-            onPress={handleViewHistory}
+            onPress={() => navigation.navigate('HealthHistory')}
           >
             <Feather name="calendar" size={18} color="#0066FF" />
           </Pressable>
@@ -250,7 +287,10 @@ const HealthConnectCard = () => {
         </View>
       </View>
 
-      <Pressable style={styles.mainCard} onPress={handleViewHistory}>
+      <Pressable
+        style={styles.mainCard}
+        onPress={() => navigation.navigate('HealthHistory')}
+      >
         <View style={styles.statsGrid}>
           <StatItem
             icon={
@@ -312,40 +352,6 @@ const HealthConnectCard = () => {
             unit="kcal"
             label="Active"
           />
-          {/* <StatItem
-            icon={
-              <MaterialCommunityIcons
-                name="stairs-up"
-                size={18}
-                color="#00BCD4"
-              />
-            }
-            iconBg="#E0F7FA"
-            value={formatNumber(healthData.floorsClimbed)}
-            label="Floors"
-          />
-          <StatItem
-            icon={
-              <MaterialCommunityIcons name="timer" size={18} color="#4CAF50" />
-            }
-            iconBg="#E8F5E9"
-            value={formatNumber(healthData.exerciseMinutes)}
-            unit="min"
-            label="Exercise"
-          />
-          <StatItem
-            icon={
-              <MaterialCommunityIcons
-                name="heart-pulse"
-                size={18}
-                color="#F44336"
-              />
-            }
-            iconBg="#FFEBEE"
-            value={healthData.heartRateAvg || '--'}
-            unit={healthData.heartRateAvg ? 'bpm' : ''}
-            label="Avg HR"
-          /> */}
         </View>
 
         {lastSync && (

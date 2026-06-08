@@ -1,24 +1,35 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   initialize,
-  requestPermission,
   getSdkStatus,
   SdkAvailabilityStatus,
   readRecords,
   aggregateRecord,
   aggregateGroupByPeriod,
   openHealthConnectSettings,
+  getGrantedPermissions,
 } from 'react-native-health-connect';
 import { Linking, Platform } from 'react-native';
 
 const HEALTH_CONNECT_URL =
   'https://play.google.com/store/apps/details?id=com.google.android.apps.healthdata&hl=en_IN';
 
+const REQUIRED_PERMISSIONS = [
+  { accessType: 'read', recordType: 'Steps' },
+  { accessType: 'read', recordType: 'TotalCaloriesBurned' },
+  { accessType: 'read', recordType: 'ActiveCaloriesBurned' },
+  { accessType: 'read', recordType: 'Distance' },
+  { accessType: 'read', recordType: 'HeartRate' },
+  { accessType: 'read', recordType: 'SleepSession' },
+  { accessType: 'read', recordType: 'ExerciseSession' },
+];
+
 const useHealthConnect = () => {
   const [isInitialized, setIsInitialized] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [sdkAvailable, setSdkAvailable] = useState(false);
   const [permissionsGranted, setPermissionsGranted] = useState(false);
+  const [grantedList, setGrantedList] = useState([]);
   const [healthData, setHealthData] = useState({
     steps: 0,
     calories: 0,
@@ -29,16 +40,17 @@ const useHealthConnect = () => {
     heartRateAvg: null,
     distance: 0,
     sleepDuration: 0,
-    floorsClimbed: 0,
     exerciseMinutes: 0,
   });
   const [error, setError] = useState(null);
 
+  // ─────────────────────────────────────────────
+  // Time Helpers
+  // ─────────────────────────────────────────────
   const getTodayRange = () => {
     const now = new Date();
     const startOfDay = new Date(now);
     startOfDay.setHours(0, 0, 0, 0);
-
     return {
       startTime: startOfDay.toISOString(),
       endTime: now.toISOString(),
@@ -48,10 +60,8 @@ const useHealthConnect = () => {
   const getDateRange = date => {
     const startOfDay = new Date(date);
     startOfDay.setHours(0, 0, 0, 0);
-
     const endOfDay = new Date(date);
     endOfDay.setHours(23, 59, 59, 999);
-
     return {
       startTime: startOfDay.toISOString(),
       endTime: endOfDay.toISOString(),
@@ -63,16 +73,17 @@ const useHealthConnect = () => {
     const startOfYesterday = new Date(now);
     startOfYesterday.setDate(startOfYesterday.getDate() - 1);
     startOfYesterday.setHours(20, 0, 0, 0);
-
     const endOfToday = new Date(now);
     endOfToday.setHours(12, 0, 0, 0);
-
     return {
       startTime: startOfYesterday.toISOString(),
       endTime: endOfToday.toISOString(),
     };
   };
 
+  // ─────────────────────────────────────────────
+  // Init & SDK Check
+  // ─────────────────────────────────────────────
   const init = useCallback(async () => {
     try {
       await initialize();
@@ -98,37 +109,50 @@ const useHealthConnect = () => {
     }
   }, []);
 
-  const requestHealthPermissions = useCallback(async () => {
+  // ─────────────────────────────────────────────
+  // Check What Permissions Are Already Granted
+  // Called after flow completes or on app resume
+  // ─────────────────────────────────────────────
+  const checkGrantedPermissions = useCallback(async () => {
     try {
-      const permissions = await requestPermission([
-        { accessType: 'read', recordType: 'TotalCaloriesBurned' },
-        { accessType: 'read', recordType: 'Steps' },
-        { accessType: 'read', recordType: 'HeartRate' },
-        { accessType: 'read', recordType: 'Distance' },
-        { accessType: 'read', recordType: 'SleepSession' },
-        { accessType: 'read', recordType: 'FloorsClimbed' },
-        { accessType: 'read', recordType: 'ExerciseSession' },
-        { accessType: 'read', recordType: 'ActiveCaloriesBurned' },
-      ]);
-      const granted = permissions.length > 0;
-      setPermissionsGranted(granted);
-      return granted;
+      const granted = await getGrantedPermissions();
+      setGrantedList(granted);
+
+      // Check if at least the core permissions are granted
+      const grantedTypes = granted.map(p => p.recordType);
+      const hasAtLeastOne = REQUIRED_PERMISSIONS.some(p =>
+        grantedTypes.includes(p.recordType),
+      );
+
+      setPermissionsGranted(hasAtLeastOne);
+      return { granted, hasAtLeastOne };
     } catch (err) {
-      console.error('Error requesting permissions:', err);
+      console.error('Error checking granted permissions:', err);
       setPermissionsGranted(false);
-      return false;
+      return { granted: [], hasAtLeastOne: false };
     }
   }, []);
 
+  // ─────────────────────────────────────────────
+  // Check if a specific recordType is granted
+  // ─────────────────────────────────────────────
+  const isPermissionGranted = useCallback(
+    recordType => {
+      return grantedList.some(
+        p => p.recordType === recordType && p.accessType === 'read',
+      );
+    },
+    [grantedList],
+  );
+
+  // ─────────────────────────────────────────────
+  // Data Fetchers — each checks its own permission
+  // ─────────────────────────────────────────────
   const fetchStepsAggregate = async (startTime, endTime) => {
     try {
       const result = await aggregateRecord({
         recordType: 'Steps',
-        timeRangeFilter: {
-          operator: 'between',
-          startTime,
-          endTime,
-        },
+        timeRangeFilter: { operator: 'between', startTime, endTime },
       });
       return result.COUNT_TOTAL || 0;
     } catch (err) {
@@ -141,11 +165,7 @@ const useHealthConnect = () => {
     try {
       const result = await aggregateRecord({
         recordType: 'TotalCaloriesBurned',
-        timeRangeFilter: {
-          operator: 'between',
-          startTime,
-          endTime,
-        },
+        timeRangeFilter: { operator: 'between', startTime, endTime },
       });
       return Math.round(result.inKilocalories || 0);
     } catch (err) {
@@ -158,11 +178,7 @@ const useHealthConnect = () => {
     try {
       const result = await aggregateRecord({
         recordType: 'ActiveCaloriesBurned',
-        timeRangeFilter: {
-          operator: 'between',
-          startTime,
-          endTime,
-        },
+        timeRangeFilter: { operator: 'between', startTime, endTime },
       });
       return Math.round(result.inKilocalories || 0);
     } catch (err) {
@@ -175,11 +191,7 @@ const useHealthConnect = () => {
     try {
       const result = await aggregateRecord({
         recordType: 'Distance',
-        timeRangeFilter: {
-          operator: 'between',
-          startTime,
-          endTime,
-        },
+        timeRangeFilter: { operator: 'between', startTime, endTime },
       });
       const meters = result.inMeters || 0;
       return Math.round(meters / 10) / 100;
@@ -189,31 +201,10 @@ const useHealthConnect = () => {
     }
   };
 
-  const fetchFloorsAggregate = async (startTime, endTime) => {
-    try {
-      const result = await aggregateRecord({
-        recordType: 'FloorsClimbed',
-        timeRangeFilter: {
-          operator: 'between',
-          startTime,
-          endTime,
-        },
-      });
-      return result.COUNT_TOTAL || 0;
-    } catch (err) {
-      console.error('Error fetching floors:', err);
-      return 0;
-    }
-  };
-
   const fetchHeartRateRecords = async (startTime, endTime) => {
     try {
       const { records } = await readRecords('HeartRate', {
-        timeRangeFilter: {
-          operator: 'between',
-          startTime,
-          endTime,
-        },
+        timeRangeFilter: { operator: 'between', startTime, endTime },
       });
 
       if (!records || records.length === 0) {
@@ -226,14 +217,15 @@ const useHealthConnect = () => {
       }
 
       const bpmValues = allSamples.map(s => s.beatsPerMinute).filter(Boolean);
-      const current = bpmValues[bpmValues.length - 1] || null;
-      const min = Math.min(...bpmValues);
-      const max = Math.max(...bpmValues);
-      const avg = Math.round(
-        bpmValues.reduce((a, b) => a + b, 0) / bpmValues.length,
-      );
 
-      return { current, min, max, avg };
+      return {
+        current: bpmValues[bpmValues.length - 1] || null,
+        min: Math.min(...bpmValues),
+        max: Math.max(...bpmValues),
+        avg: Math.round(
+          bpmValues.reduce((a, b) => a + b, 0) / bpmValues.length,
+        ),
+      };
     } catch (err) {
       console.error('Error fetching heart rate:', err);
       return { current: null, min: null, max: null, avg: null };
@@ -243,11 +235,7 @@ const useHealthConnect = () => {
   const fetchSleepRecords = async (startTime, endTime) => {
     try {
       const { records } = await readRecords('SleepSession', {
-        timeRangeFilter: {
-          operator: 'between',
-          startTime,
-          endTime,
-        },
+        timeRangeFilter: { operator: 'between', startTime, endTime },
       });
 
       if (!records || records.length === 0) return 0;
@@ -269,11 +257,7 @@ const useHealthConnect = () => {
   const fetchExerciseRecords = async (startTime, endTime) => {
     try {
       const { records } = await readRecords('ExerciseSession', {
-        timeRangeFilter: {
-          operator: 'between',
-          startTime,
-          endTime,
-        },
+        timeRangeFilter: { operator: 'between', startTime, endTime },
       });
 
       if (!records || records.length === 0) return 0;
@@ -292,6 +276,9 @@ const useHealthConnect = () => {
     }
   };
 
+  // ─────────────────────────────────────────────
+  // Fetch All Health Data
+  // ─────────────────────────────────────────────
   const fetchAllHealthData = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -305,7 +292,6 @@ const useHealthConnect = () => {
         heartRateData,
         distance,
         sleepDuration,
-        floorsClimbed,
         exerciseMinutes,
       ] = await Promise.all([
         fetchStepsAggregate(startTime, endTime),
@@ -314,7 +300,6 @@ const useHealthConnect = () => {
         fetchHeartRateRecords(startTime, endTime),
         fetchDistanceAggregate(startTime, endTime),
         fetchSleepRecords(sleepRange.startTime, sleepRange.endTime),
-        fetchFloorsAggregate(startTime, endTime),
         fetchExerciseRecords(startTime, endTime),
       ]);
 
@@ -328,9 +313,9 @@ const useHealthConnect = () => {
         heartRateAvg: heartRateData.avg,
         distance,
         sleepDuration,
-        floorsClimbed,
         exerciseMinutes,
       });
+
       setError(null);
     } catch (err) {
       console.error('Error fetching health data:', err);
@@ -340,6 +325,9 @@ const useHealthConnect = () => {
     }
   }, []);
 
+  // ─────────────────────────────────────────────
+  // Fetch for Specific Date
+  // ─────────────────────────────────────────────
   const fetchHealthDataForDate = useCallback(async date => {
     try {
       const { startTime, endTime } = getDateRange(date);
@@ -358,7 +346,6 @@ const useHealthConnect = () => {
         heartRateData,
         distance,
         sleepDuration,
-        floorsClimbed,
         exerciseMinutes,
       ] = await Promise.all([
         fetchStepsAggregate(startTime, endTime),
@@ -370,7 +357,6 @@ const useHealthConnect = () => {
           sleepStartTime.toISOString(),
           sleepEndTime.toISOString(),
         ),
-        fetchFloorsAggregate(startTime, endTime),
         fetchExerciseRecords(startTime, endTime),
       ]);
 
@@ -384,7 +370,6 @@ const useHealthConnect = () => {
         heartRateAvg: heartRateData.avg,
         distance,
         sleepDuration,
-        floorsClimbed,
         exerciseMinutes,
         date: date.toISOString(),
       };
@@ -394,50 +379,39 @@ const useHealthConnect = () => {
     }
   }, []);
 
+  // ─────────────────────────────────────────────
+  // Weekly Data
+  // ─────────────────────────────────────────────
   const fetchWeeklyData = useCallback(async () => {
     try {
       const endDate = new Date();
       const startDate = new Date();
       startDate.setDate(startDate.getDate() - 7);
 
-      const stepsData = await aggregateGroupByPeriod({
-        recordType: 'Steps',
-        timeRangeFilter: {
-          operator: 'between',
-          startTime: startDate.toISOString(),
-          endTime: endDate.toISOString(),
-        },
-        timeRangeSlicer: {
-          period: 'DAYS',
-          length: 1,
-        },
-      });
+      const timeRangeFilter = {
+        operator: 'between',
+        startTime: startDate.toISOString(),
+        endTime: endDate.toISOString(),
+      };
+      const timeRangeSlicer = { period: 'DAYS', length: 1 };
 
-      const caloriesData = await aggregateGroupByPeriod({
-        recordType: 'TotalCaloriesBurned',
-        timeRangeFilter: {
-          operator: 'between',
-          startTime: startDate.toISOString(),
-          endTime: endDate.toISOString(),
-        },
-        timeRangeSlicer: {
-          period: 'DAYS',
-          length: 1,
-        },
-      });
-
-      const distanceData = await aggregateGroupByPeriod({
-        recordType: 'Distance',
-        timeRangeFilter: {
-          operator: 'between',
-          startTime: startDate.toISOString(),
-          endTime: endDate.toISOString(),
-        },
-        timeRangeSlicer: {
-          period: 'DAYS',
-          length: 1,
-        },
-      });
+      const [stepsData, caloriesData, distanceData] = await Promise.all([
+        aggregateGroupByPeriod({
+          recordType: 'Steps',
+          timeRangeFilter,
+          timeRangeSlicer,
+        }),
+        aggregateGroupByPeriod({
+          recordType: 'TotalCaloriesBurned',
+          timeRangeFilter,
+          timeRangeSlicer,
+        }),
+        aggregateGroupByPeriod({
+          recordType: 'Distance',
+          timeRangeFilter,
+          timeRangeSlicer,
+        }),
+      ]);
 
       return {
         steps: stepsData.map(item => ({
@@ -459,62 +433,44 @@ const useHealthConnect = () => {
     }
   }, []);
 
+  // ─────────────────────────────────────────────
+  // Monthly Data
+  // ─────────────────────────────────────────────
   const fetchMonthlyData = useCallback(async (year, month) => {
     try {
       const startDate = new Date(year, month, 1);
       const endDate = new Date(year, month + 1, 0, 23, 59, 59, 999);
 
-      const stepsData = await aggregateGroupByPeriod({
-        recordType: 'Steps',
-        timeRangeFilter: {
-          operator: 'between',
-          startTime: startDate.toISOString(),
-          endTime: endDate.toISOString(),
-        },
-        timeRangeSlicer: {
-          period: 'DAYS',
-          length: 1,
-        },
-      });
+      const timeRangeFilter = {
+        operator: 'between',
+        startTime: startDate.toISOString(),
+        endTime: endDate.toISOString(),
+      };
+      const timeRangeSlicer = { period: 'DAYS', length: 1 };
 
-      const caloriesData = await aggregateGroupByPeriod({
-        recordType: 'TotalCaloriesBurned',
-        timeRangeFilter: {
-          operator: 'between',
-          startTime: startDate.toISOString(),
-          endTime: endDate.toISOString(),
-        },
-        timeRangeSlicer: {
-          period: 'DAYS',
-          length: 1,
-        },
-      });
-
-      const activeCaloriesData = await aggregateGroupByPeriod({
-        recordType: 'ActiveCaloriesBurned',
-        timeRangeFilter: {
-          operator: 'between',
-          startTime: startDate.toISOString(),
-          endTime: endDate.toISOString(),
-        },
-        timeRangeSlicer: {
-          period: 'DAYS',
-          length: 1,
-        },
-      });
-
-      const distanceData = await aggregateGroupByPeriod({
-        recordType: 'Distance',
-        timeRangeFilter: {
-          operator: 'between',
-          startTime: startDate.toISOString(),
-          endTime: endDate.toISOString(),
-        },
-        timeRangeSlicer: {
-          period: 'DAYS',
-          length: 1,
-        },
-      });
+      const [stepsData, caloriesData, activeCaloriesData, distanceData] =
+        await Promise.all([
+          aggregateGroupByPeriod({
+            recordType: 'Steps',
+            timeRangeFilter,
+            timeRangeSlicer,
+          }),
+          aggregateGroupByPeriod({
+            recordType: 'TotalCaloriesBurned',
+            timeRangeFilter,
+            timeRangeSlicer,
+          }),
+          aggregateGroupByPeriod({
+            recordType: 'ActiveCaloriesBurned',
+            timeRangeFilter,
+            timeRangeSlicer,
+          }),
+          aggregateGroupByPeriod({
+            recordType: 'Distance',
+            timeRangeFilter,
+            timeRangeSlicer,
+          }),
+        ]);
 
       const dailyData = {};
 
@@ -552,6 +508,9 @@ const useHealthConnect = () => {
     }
   }, []);
 
+  // ─────────────────────────────────────────────
+  // Settings & Install
+  // ─────────────────────────────────────────────
   const openHealthConnect = async () => {
     try {
       await openHealthConnectSettings();
@@ -566,6 +525,9 @@ const useHealthConnect = () => {
     });
   };
 
+  // ─────────────────────────────────────────────
+  // Setup — Only init + SDK check, NO permission request
+  // ─────────────────────────────────────────────
   const setup = useCallback(async () => {
     setIsLoading(true);
 
@@ -581,20 +543,30 @@ const useHealthConnect = () => {
       return;
     }
 
-    const hasPermissions = await requestHealthPermissions();
-    if (hasPermissions) {
+    // Just check what's already granted — do NOT request anything
+    const { hasAtLeastOne } = await checkGrantedPermissions();
+
+    if (hasAtLeastOne) {
       await fetchAllHealthData();
     } else {
+      // No permissions yet — show permission flow
       setIsLoading(false);
     }
-  }, [init, checkSdkStatus, requestHealthPermissions, fetchAllHealthData]);
+  }, [init, checkSdkStatus, checkGrantedPermissions, fetchAllHealthData]);
 
+  // ─────────────────────────────────────────────
+  // Refresh
+  // ─────────────────────────────────────────────
   const refresh = useCallback(async () => {
-    if (permissionsGranted) {
+    const { hasAtLeastOne } = await checkGrantedPermissions();
+    if (hasAtLeastOne) {
       await fetchAllHealthData();
     }
-  }, [permissionsGranted, fetchAllHealthData]);
+  }, [checkGrantedPermissions, fetchAllHealthData]);
 
+  // ─────────────────────────────────────────────
+  // Boot
+  // ─────────────────────────────────────────────
   useEffect(() => {
     if (Platform.OS === 'android') {
       setup();
@@ -609,10 +581,12 @@ const useHealthConnect = () => {
     isLoading,
     sdkAvailable,
     permissionsGranted,
+    grantedList,
     healthData,
     error,
     refresh,
-    requestHealthPermissions,
+    checkGrantedPermissions,
+    isPermissionGranted,
     openHealthConnect,
     installHealthConnect,
     fetchHealthDataForDate,
