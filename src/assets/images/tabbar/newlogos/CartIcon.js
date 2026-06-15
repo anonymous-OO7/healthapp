@@ -1,52 +1,23 @@
 import React from 'react';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Path, Circle } from 'react-native-svg';
 import {
   responsiveHeight,
   responsiveWidth,
 } from 'react-native-responsive-dimensions';
 
-const CartIcon = ({ fill = '#A0A0A0', size }) => {
-  const iconWidth = size || responsiveWidth(6);
-  const iconHeight = size || responsiveHeight(3);
-
+const CartIcon = props => {
   return (
     <Svg
-      width={iconWidth}
-      height={iconHeight}
+      xmlns="http://www.w3.org/2000/Svg"
+      width={responsiveWidth(7)}
+      height={responsiveHeight(7)}
       viewBox="0 0 24 24"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
+      {...props}
+      fill={props.fill}
     >
-      {/* Shopping Bag Body */}
-      <Path
-        d="M3.86376 16.4552C3.00581 13.0234 2.57684 11.3075 3.47767 10.1538C4.3785 9 6.14721 9 9.68462 9H14.3153C17.8527 9 19.6214 9 20.5222 10.1538C21.4231 11.3075 20.9941 13.0234 20.1362 16.4552C19.5905 18.6379 19.3176 19.7292 18.5039 20.3646C17.6901 21 16.5652 21 14.3153 21H9.68462C7.43476 21 6.30983 21 5.49605 20.3646C4.68227 19.7292 4.40943 18.6379 3.86376 16.4552Z"
-        stroke={fill}
-        strokeWidth={1.5}
-        fill="none"
-      />
-      {/* Bag Handles/Straps */}
-      <Path
-        d="M19.5 9.5L18.7896 6.89465C18.5157 5.89005 18.3787 5.38775 18.0978 5.00946C17.818 4.63273 17.4378 4.34234 17.0008 4.17152C16.5619 4 16.0413 4 15 4M4.5 9.5L5.2104 6.89465C5.48432 5.89005 5.62128 5.38775 5.90221 5.00946C6.18199 4.63273 6.56216 4.34234 6.99922 4.17152C7.43808 4 7.95872 4 9 4"
-        stroke={fill}
-        strokeWidth={1.5}
-        fill="none"
-      />
-      {/* Top Handle Bar */}
-      <Path
-        d="M9 4C9 3.44772 9.44772 3 10 3H14C14.5523 3 15 3.44772 15 4C15 4.55228 14.5523 5 14 5H10C9.44772 5 9 4.55228 9 4Z"
-        stroke={fill}
-        strokeWidth={1.5}
-        fill="none"
-      />
-      {/* Diamond Pattern Inside Bag */}
-      <Path
-        d="M4.5 18L12 9M19.5 18L12.5 9.5M4.5 10L12 21L19.5 10"
-        stroke={fill}
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        fill="none"
-      />
+      <Path d="M22.713,4.077A2.993,2.993,0,0,0,20.41,3H4.242L4.2,2.649A3,3,0,0,0,1.222,0H1A1,1,0,0,0,1,2h.222a1,1,0,0,1,.993.883l1.376,11.7A5,5,0,0,0,8.557,19H19a1,1,0,0,0,0-2H8.557a3,3,0,0,1-2.82-2h11.92a5,5,0,0,0,4.921-4.113l.785-4.354A2.994,2.994,0,0,0,22.713,4.077Z" />
+      <Circle cx="7" cy="22" r="2" />
+      <Circle cx="17" cy="22" r="2" />
     </Svg>
   );
 };

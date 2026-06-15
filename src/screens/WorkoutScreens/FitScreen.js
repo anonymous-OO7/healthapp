@@ -5,7 +5,6 @@ import {
   View,
   SafeAreaView,
   Pressable,
-  Platform,
   StatusBar,
   Vibration,
 } from 'react-native';
@@ -13,7 +12,6 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import FastImage from 'react-native-fast-image';
 import Feather from 'react-native-vector-icons/Feather';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import { FitnessItems } from '../../context/Context';
 
@@ -81,7 +79,7 @@ const FitScreen = () => {
       handleDone();
     }
     return () => clearInterval(interval);
-  }, [isReady, timeRemaining, isPaused, current.type]);
+  }, [isReady, timeRemaining, isPaused, current.type, handleDone]);
 
   const handleDone = useCallback(async () => {
     if (!completed.includes(current.name)) {
@@ -110,7 +108,7 @@ const FitScreen = () => {
     completed,
     current,
     currentIndex,
-    exercises,
+    exercises.length,
     sessionMinutes,
     sessionCalories,
     workoutName,
@@ -158,17 +156,6 @@ const FitScreen = () => {
           >
             <Ionicons name="arrow-back" size={28} color="#C4C4C4" />
           </Pressable>
-          <View style={styles.headerRightIcons}>
-            <Pressable style={styles.iconButton}>
-              <Ionicons name="videocam" size={24} color="#C4C4C4" />
-            </Pressable>
-            <Pressable style={styles.iconButton}>
-              <Ionicons name="volume-high" size={24} color="#C4C4C4" />
-            </Pressable>
-            <Pressable style={styles.iconButton}>
-              <MaterialIcons name="library-music" size={24} color="#C4C4C4" />
-            </Pressable>
-          </View>
         </View>
 
         <View style={styles.imageWrapper}>
@@ -179,14 +166,6 @@ const FitScreen = () => {
           />
         </View>
 
-        <View style={styles.feedbackIcons}>
-          <Pressable style={styles.feedbackButton}>
-            <MaterialIcons name="thumb-down" size={24} color="#E0E0E0" />
-          </Pressable>
-          <Pressable style={styles.feedbackButton}>
-            <MaterialIcons name="thumb-up" size={24} color="#E0E0E0" />
-          </Pressable>
-        </View>
         <View style={styles.progressBarContainer}>
           <View
             style={[
@@ -287,7 +266,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#FAFAFA',
-    // paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0,
   },
   topSection: {
     flex: 1.2,
@@ -300,13 +278,10 @@ const styles = StyleSheet.create({
     top: 20,
     left: 0,
     right: 0,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
     paddingHorizontal: 20,
     zIndex: 10,
-  },
-  headerRightIcons: {
     flexDirection: 'row',
+    justifyContent: 'flex-start',
   },
   iconButton: {
     width: 44,
@@ -315,32 +290,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#F5F5F5',
     justifyContent: 'center',
     alignItems: 'center',
-    marginLeft: 10,
   },
   imageWrapper: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 40,
+    marginTop: 30,
   },
   exerciseImage: {
-    width: '90%',
-    height: '80%',
-  },
-  feedbackIcons: {
-    position: 'absolute',
-    bottom: 20,
-    right: 20,
-    flexDirection: 'row',
-  },
-  feedbackButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#F5F5F5',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginLeft: 10,
+    width: '78%',
+    height: '60%',
   },
   progressBarContainer: {
     position: 'absolute',

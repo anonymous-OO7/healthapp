@@ -14,7 +14,8 @@ const bodyTypes = [
     id: 'bt_arm',
     name: 'Arm',
     icon: '',
-    image: 'https://images.unsplash.com/photo-1581009146145-b5ef050c149a?w=400',
+    image:
+      'https://images.unsplash.com/photo-1517838277536-f5f99be501cd?auto=format&fit=crop&w=400&q=80',
     description: 'Tone and strengthen your arms',
     difficulty: 'beginner',
     exerciseIds: ['ex_301', 'ex_302', 'ex_303', 'ex_102'],

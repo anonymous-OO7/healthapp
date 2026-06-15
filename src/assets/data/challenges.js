@@ -72,7 +72,8 @@ const challenges = [
   {
     id: 'ch_003',
     name: '14 Day Arm Toner',
-    image: 'https://images.unsplash.com/photo-1581009146145-b5ef050c149a?w=400',
+    image:
+      'https://images.unsplash.com/photo-1517838277536-f5f99be501cd?auto=format&fit=crop&w=400&q=80',
     description: 'Sculpt your arms in 2 weeks',
     durationDays: 14,
     difficulty: 'beginner',

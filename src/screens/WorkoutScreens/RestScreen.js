@@ -12,8 +12,6 @@ import {
 import { useNavigation, useRoute } from '@react-navigation/native';
 import FastImage from 'react-native-fast-image';
 import Feather from 'react-native-vector-icons/Feather';
-import Ionicons from 'react-native-vector-icons/Ionicons';
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 const RestScreen = () => {
   const navigation = useNavigation();
@@ -72,35 +70,12 @@ const RestScreen = () => {
       <StatusBar barStyle="dark-content" backgroundColor="#FAFAFA" />
 
       <View style={styles.topHalf}>
-        <View style={styles.headerIcons}>
-          <View style={styles.headerRightIcons}>
-            <Pressable style={styles.iconButton}>
-              <Ionicons name="videocam" size={24} color="#C4C4C4" />
-            </Pressable>
-            <Pressable style={styles.iconButton}>
-              <Ionicons name="volume-high" size={24} color="#C4C4C4" />
-            </Pressable>
-            <Pressable style={styles.iconButton}>
-              <MaterialIcons name="library-music" size={24} color="#C4C4C4" />
-            </Pressable>
-          </View>
-        </View>
-
         <View style={styles.imageWrapper}>
           <FastImage
             style={styles.exerciseImage}
             source={{ uri: nextExercise.image }}
             resizeMode={FastImage.resizeMode.contain}
           />
-        </View>
-
-        <View style={styles.feedbackIcons}>
-          <Pressable style={styles.feedbackButton}>
-            <MaterialIcons name="thumb-down" size={24} color="#E0E0E0" />
-          </Pressable>
-          <Pressable style={styles.feedbackButton}>
-            <MaterialIcons name="thumb-up" size={24} color="#E0E0E0" />
-          </Pressable>
         </View>
       </View>
 
@@ -156,56 +131,22 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#FAFAFA',
-    // paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0,
   },
   topHalf: {
     flex: 1.1,
     backgroundColor: '#FAFAFA',
-    position: 'relative',
-    justifyContent: 'center',
-  },
-  headerIcons: {
-    position: 'absolute',
-    top: 20,
-    right: 20,
-    zIndex: 10,
-  },
-  headerRightIcons: {
-    flexDirection: 'row',
-  },
-  iconButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#F5F5F5',
     justifyContent: 'center',
     alignItems: 'center',
-    marginLeft: 10,
   },
   imageWrapper: {
+    width: '100%',
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 20,
   },
   exerciseImage: {
-    width: '90%',
-    height: '80%',
-  },
-  feedbackIcons: {
-    position: 'absolute',
-    bottom: 20,
-    right: 20,
-    flexDirection: 'row',
-  },
-  feedbackButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#F5F5F5',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginLeft: 10,
+    width: '78%',
+    height: '60%',
   },
   bottomHalf: {
     flex: 1,

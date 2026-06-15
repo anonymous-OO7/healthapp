@@ -1,6 +1,20 @@
 import { StyleSheet, Platform, StatusBar, Dimensions } from 'react-native';
+import { responsiveFontSize } from 'react-native-responsive-dimensions';
+import { Colors } from '../../assets/colors';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
+
+const Theme = {
+  background: '#FAFAFA',
+  white: '#FFFFFF',
+  textMain: '#1A1A1A',
+  textSecondary: '#8E8E93',
+  primary: Colors.primary || '#FF6B35',
+  divider: '#EFEFEF',
+  shadow: '#000',
+  green: '#4CAF50',
+  red: '#E53935',
+};
 
 const styles = StyleSheet.create({
   safeArea: {
@@ -25,6 +39,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flex: 1,
   },
+  greetingText: {
+    fontSize: responsiveFontSize(1.8),
+    color: Theme.textSecondary,
+    fontFamily: 'Poppins-Regular',
+    marginBottom: 2,
+  },
+  mainTitleText: {
+    fontSize: responsiveFontSize(2.4),
+    color: Theme.textMain,
+    fontFamily: 'Poppins-SemiBold',
+    fontWeight: '700',
+  },
+
   drawerIconBtn: {
     backgroundColor: '#FFFFFF',
     width: 40,
@@ -43,12 +70,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  greetingText: {
-    fontSize: 14,
-    color: '#8E8E93',
-    fontWeight: '400',
-    marginBottom: 2,
-  },
+
   mainTitle: {
     fontSize: 22,
     color: '#1A1A1A',

@@ -212,7 +212,6 @@ const WorkoutHomeScreen = props => {
             </Pressable>
             <View style={styles.topBarLeft}>
               <Text style={styles.greetingText}>{getGreeting()}</Text>
-              <Text style={styles.mainTitle}>Home Workout</Text>
             </View>
           </View>
           <View style={styles.topBarRight}>

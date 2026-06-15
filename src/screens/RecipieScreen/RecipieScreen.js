@@ -240,16 +240,10 @@ const RecipieScreen = props => {
 
   return (
     <SafeAreaView style={HomeScreenStyle.safeArea}>
-      <StatusBar
-        barStyle={Platform.OS === 'android' ? 'dark-content' : 'light-content'}
-        backgroundColor={Colors.slatebackground || '#FAFAFA'}
-      />
-
       <AdLoadingOverlay
         visible={isAdLoading}
         message={t('ads.loading') || 'Loading...'}
       />
-
       <ScrollView
         showsVerticalScrollIndicator={false}
         stickyHeaderIndices={[1]}
@@ -349,14 +343,12 @@ const RecipieScreen = props => {
           <View style={{ height: 150 }} />
         </View>
       </ScrollView>
-
-      <View style={HomeScreenStyle.bottomBannerContainer}>
+      {/* <View style={HomeScreenStyle.bottomBannerContainer}>
         <BannerAdComponent
           size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER}
           containerStyle={HomeScreenStyle.bottomBanner}
         />
-      </View>
-
+      </View> */}
       <Modal
         visible={showLanguageModal}
         transparent={true}
