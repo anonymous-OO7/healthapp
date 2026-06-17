@@ -14,22 +14,12 @@ import usePermissionFlow from '../../../hooks/usePermissionFlow.js';
 import HealthPermissionModal from '../../HealthPermissionModal/HealthPermissionModal.jsx';
 import styles from './HealthConnectCard.styles';
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-const StatItem = ({ icon, iconBg, value, unit, label }) => (
-  <View style={styles.statCard}>
-    <View style={[styles.statIconContainer, { backgroundColor: iconBg }]}>
-      {icon}
-    </View>
-    <Text style={styles.statValue}>
-      {value}
-      {unit && <Text style={styles.statUnit}> {unit}</Text>}
-    </Text>
-    <Text style={styles.statLabel}>{label}</Text>
-  </View>
-);
+// ── Constants ─────────────────────────────────────────────────────────────────
+const STEP_GOAL = 10000;
 
+// ── Helpers ───────────────────────────────────────────────────────────────────
 const formatSleepDuration = minutes => {
-  if (!minutes) return '0';
+  if (!minutes) return '--';
   const hours = Math.floor(minutes / 60);
   const mins = minutes % 60;
   if (hours === 0) return `${mins}m`;
@@ -41,6 +31,41 @@ const formatNumber = num => {
   if (num === null || num === undefined) return '0';
   return num.toLocaleString();
 };
+
+const formatDistance = value => {
+  if (value === null || value === undefined) return '0.0';
+  return Number(value).toFixed(1);
+};
+
+// ── Sub-components ────────────────────────────────────────────────────────────
+const ProgressBar = ({ progress }) => {
+  const clamped = Math.max(0, Math.min(progress, 1));
+  return (
+    <View style={styles.progressTrack}>
+      <View style={[styles.progressFill, { width: `${clamped * 100}%` }]} />
+    </View>
+  );
+};
+
+const MetricTile = ({ icon, iconBg, value, unit, label }) => (
+  <View style={styles.metricTile}>
+    <View style={[styles.metricIconWrap, { backgroundColor: iconBg }]}>
+      {icon}
+    </View>
+    <Text style={styles.metricLabel}>{label}</Text>
+    <Text style={styles.metricValue}>
+      {value}
+      {unit ? <Text style={styles.metricUnit}> {unit}</Text> : null}
+    </Text>
+  </View>
+);
+
+const InsightPill = ({ icon, text }) => (
+  <View style={styles.insightPill}>
+    {icon}
+    <Text style={styles.insightText}>{text}</Text>
+  </View>
+);
 
 const StatusItem = ({ done, text }) => (
   <View style={styles.statusRow}>
@@ -81,7 +106,7 @@ const HealthConnectCard = () => {
   const [lastSync, setLastSync] = useState(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // ── Permission Flow ────────────────────────────────────────────────────────
+  // ── Permission Flow ──────────────────────────────────────────────────────
   const {
     isFlowVisible,
     currentPermission,
@@ -95,8 +120,6 @@ const HealthConnectCard = () => {
   } = usePermissionFlow({
     onComplete: async ({ granted, deniedAll }) => {
       if (deniedAll || granted.length === 0) return;
-
-      // Re-check what was actually granted then fetch data
       await checkGrantedPermissions();
       await refresh();
       setLastSync(new Date());
@@ -116,7 +139,7 @@ const HealthConnectCard = () => {
     setIsRefreshing(false);
   };
 
-  // ── Guards ─────────────────────────────────────────────────────────────────
+  // ── Guards ───────────────────────────────────────────────────────────────
   if (Platform.OS !== 'android') {
     return (
       <View style={styles.container}>
@@ -173,11 +196,9 @@ const HealthConnectCard = () => {
     );
   }
 
-  // ── No permissions yet — show guided flow entry ────────────────────────────
   if (!permissionsGranted) {
     return (
       <View style={styles.container}>
-        {/* The step-by-step modal */}
         <HealthPermissionModal
           visible={isFlowVisible}
           permission={currentPermission}
@@ -189,7 +210,6 @@ const HealthConnectCard = () => {
           isRequesting={isRequesting}
         />
 
-        {/* Entry card */}
         <View style={styles.permissionCard}>
           <View
             style={[
@@ -213,7 +233,6 @@ const HealthConnectCard = () => {
           <StatusItem done={true} text="Health Connect is installed" />
           <StatusItem done={false} text="Permissions not yet granted" />
 
-          {/* Only entry point — starts the modal flow */}
           <Pressable style={styles.permissionButton} onPress={startFlow}>
             <Text style={styles.permissionButtonText}>
               Review & Grant Permissions
@@ -248,118 +267,185 @@ const HealthConnectCard = () => {
     );
   }
 
-  // ── Dashboard ──────────────────────────────────────────────────────────────
+  // ── Dashboard data ───────────────────────────────────────────────────────
+  const steps = healthData.steps || 0;
+  const calories = healthData.calories || 0;
+  const activeCalories = healthData.activeCalories || 0;
+  const heartRate = healthData.heartRate || null;
+  const sleepDuration = healthData.sleepDuration || 0;
+  const distance = healthData.distance || 0;
+
+  const stepProgress = steps / STEP_GOAL;
+  const stepPercent = Math.min(100, Math.round(stepProgress * 100));
+  const stepsLeft = Math.max(STEP_GOAL - steps, 0);
+
+  const goalReached = steps >= STEP_GOAL;
+  const insightText = goalReached
+    ? '🎉 Daily step goal reached!'
+    : `${formatNumber(stepsLeft)} steps left to reach your goal`;
+
+  // ── Dashboard ────────────────────────────────────────────────────────────
   return (
     <View style={styles.container}>
-      <View style={styles.headerRow}>
-        <View style={styles.headerLeft}>
-          <View style={styles.headerIcon}>
-            <MaterialCommunityIcons
-              name="heart-pulse"
-              size={18}
-              color="#4CAF50"
+      <View style={styles.healthCard}>
+        {/* ── Header ── */}
+        <View style={styles.headerRow}>
+          <View style={styles.headerLeft}>
+            <View style={styles.headerIcon}>
+              <MaterialCommunityIcons
+                name="heart-pulse"
+                size={18}
+                color="#4CAF50"
+              />
+            </View>
+            <View>
+              <Text style={styles.headerTitle}>Health Connect</Text>
+              <Text style={styles.headerSubtitle}>Today's Activity</Text>
+            </View>
+          </View>
+
+          <View style={styles.headerActions}>
+            <Pressable
+              style={[styles.iconButton, { marginRight: 8 }]}
+              onPress={() => navigation.navigate('HealthHistory')}
+            >
+              <Feather name="calendar" size={16} color="#0066FF" />
+            </Pressable>
+            <Pressable
+              style={styles.iconButton}
+              onPress={handleRefresh}
+              disabled={isRefreshing}
+            >
+              {isRefreshing ? (
+                <ActivityIndicator size="small" color="#0066FF" />
+              ) : (
+                <Feather name="refresh-cw" size={16} color="#0066FF" />
+              )}
+            </Pressable>
+          </View>
+        </View>
+
+        {/* ── Tappable body ── */}
+        <Pressable
+          style={styles.cardBody}
+          onPress={() => navigation.navigate('HealthHistory')}
+        >
+          {/* ── Hero: Steps ── */}
+          <View style={styles.heroSection}>
+            <View style={styles.heroLeft}>
+              <Text style={styles.heroEyebrow}>Steps</Text>
+              <Text style={styles.heroValue}>{formatNumber(steps)}</Text>
+              <Text style={styles.heroGoalText}>
+                {stepPercent}% of {formatNumber(STEP_GOAL)} goal
+              </Text>
+            </View>
+
+            <View
+              style={[
+                styles.heroBadge,
+                goalReached && styles.heroBadgeGoalReached,
+              ]}
+            >
+              <MaterialCommunityIcons
+                name={goalReached ? 'trophy' : 'shoe-print'}
+                size={24}
+                color={goalReached ? '#FF9800' : '#0066FF'}
+              />
+            </View>
+          </View>
+
+          {/* ── Progress bar ── */}
+          <ProgressBar progress={stepProgress} />
+
+          <View style={styles.progressMetaRow}>
+            <Text style={styles.progressMetaText}>
+              {goalReached
+                ? 'Goal complete'
+                : `${formatNumber(stepsLeft)} to go`}
+            </Text>
+            <Text style={styles.progressMetaText}>
+              {lastSync
+                ? `Synced ${lastSync.toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}`
+                : 'Syncing...'}
+            </Text>
+          </View>
+
+          {/* ── Divider ── */}
+          <View style={styles.divider} />
+
+          {/* ── Metric tiles ── */}
+          <View style={styles.metricsGrid}>
+            <MetricTile
+              icon={
+                <MaterialCommunityIcons name="fire" size={17} color="#FF6B4A" />
+              }
+              iconBg="#FFF1ED"
+              value={formatNumber(calories)}
+              unit="kcal"
+              label="Calories"
+            />
+            <MetricTile
+              icon={
+                <MaterialCommunityIcons
+                  name="heart"
+                  size={17}
+                  color="#E91E63"
+                />
+              }
+              iconBg="#FDECF3"
+              value={heartRate || '--'}
+              unit={heartRate ? 'bpm' : ''}
+              label="Heart Rate"
+            />
+            <MetricTile
+              icon={
+                <MaterialCommunityIcons name="bed" size={17} color="#5C6BC0" />
+              }
+              iconBg="#EEF0FF"
+              value={formatSleepDuration(sleepDuration)}
+              label="Sleep"
+            />
+            <MetricTile
+              icon={
+                <MaterialCommunityIcons
+                  name="map-marker-distance"
+                  size={17}
+                  color="#9C27B0"
+                />
+              }
+              iconBg="#F7EDFB"
+              value={formatDistance(distance)}
+              unit="km"
+              label="Distance"
             />
           </View>
-          <View>
-            <Text style={styles.headerTitle}>Health Connect</Text>
-            <Text style={styles.headerSubtitle}>Today's Activity</Text>
+
+          {/* ── Insight row ── */}
+          <View style={styles.bottomRow}>
+            <InsightPill
+              icon={
+                <MaterialCommunityIcons
+                  name={goalReached ? 'star' : 'lightning-bolt'}
+                  size={13}
+                  color="#0066FF"
+                  style={{ marginRight: 5 }}
+                />
+              }
+              text={
+                activeCalories > 0
+                  ? `${formatNumber(
+                      activeCalories,
+                    )} active kcal · ${insightText}`
+                  : insightText
+              }
+            />
+            <Feather name="chevron-right" size={16} color="#C0C0C0" />
           </View>
-        </View>
-
-        <View style={{ flexDirection: 'row' }}>
-          <Pressable
-            style={[styles.refreshButton, { marginRight: 8 }]}
-            onPress={() => navigation.navigate('HealthHistory')}
-          >
-            <Feather name="calendar" size={18} color="#0066FF" />
-          </Pressable>
-          <Pressable
-            style={styles.refreshButton}
-            onPress={handleRefresh}
-            disabled={isRefreshing}
-          >
-            {isRefreshing ? (
-              <ActivityIndicator size="small" color="#0066FF" />
-            ) : (
-              <Feather name="refresh-cw" size={18} color="#0066FF" />
-            )}
-          </Pressable>
-        </View>
+        </Pressable>
       </View>
-
-      <Pressable
-        style={styles.mainCard}
-        onPress={() => navigation.navigate('HealthHistory')}
-      >
-        <View style={styles.statsGrid}>
-          <StatItem
-            icon={
-              <MaterialCommunityIcons name="walk" size={18} color="#0066FF" />
-            }
-            iconBg="#E3F2FD"
-            value={formatNumber(healthData.steps)}
-            label="Steps"
-          />
-          <StatItem
-            icon={
-              <MaterialCommunityIcons name="fire" size={18} color="#FF5722" />
-            }
-            iconBg="#FBE9E7"
-            value={formatNumber(healthData.calories)}
-            unit="kcal"
-            label="Calories"
-          />
-          <StatItem
-            icon={
-              <MaterialCommunityIcons name="heart" size={18} color="#E91E63" />
-            }
-            iconBg="#FCE4EC"
-            value={healthData.heartRate || '--'}
-            unit={healthData.heartRate ? 'bpm' : ''}
-            label="Heart Rate"
-          />
-          <StatItem
-            icon={
-              <MaterialCommunityIcons
-                name="map-marker-distance"
-                size={18}
-                color="#9C27B0"
-              />
-            }
-            iconBg="#F3E5F5"
-            value={healthData.distance}
-            unit="km"
-            label="Distance"
-          />
-          <StatItem
-            icon={
-              <MaterialCommunityIcons name="bed" size={18} color="#3F51B5" />
-            }
-            iconBg="#E8EAF6"
-            value={formatSleepDuration(healthData.sleepDuration)}
-            label="Sleep"
-          />
-          <StatItem
-            icon={
-              <MaterialCommunityIcons
-                name="lightning-bolt"
-                size={18}
-                color="#FF9800"
-              />
-            }
-            iconBg="#FFF3E0"
-            value={formatNumber(healthData.activeCalories)}
-            unit="kcal"
-            label="Active"
-          />
-        </View>
-
-        {lastSync && (
-          <Text style={styles.lastSyncText}>
-            Last synced: {lastSync.toLocaleTimeString()} • Tap to view history
-          </Text>
-        )}
-      </Pressable>
     </View>
   );
 };

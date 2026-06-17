@@ -18,6 +18,7 @@ import { ConsentService } from './src/components/molecules/ConsentService';
 import { FitnessContext } from './src/context/Context';
 import { ThemeProvider, useTheme } from './src/themes';
 import useSimpleInAppUpdate from './src/hooks/useSimpleInAppUpdate';
+import BootSplash from 'react-native-bootsplash';
 
 const LoadingScreen = () => {
   const { colors } = useTheme();
@@ -46,6 +47,7 @@ const AppContent = () => {
         console.error('[App] Initialization error:', error);
       } finally {
         setIsInitializing(false);
+        await BootSplash.hide({ fade: true });
       }
     };
 

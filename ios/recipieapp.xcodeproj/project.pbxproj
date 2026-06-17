@@ -44,6 +44,8 @@
 		DB1297F1DF0A4FE3A42B03D0 /* Rubik-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 953604532B4D40548E787539 /* Rubik-SemiBold.ttf */; };
 		CC0211197F5C43B5992FB00A /* Rubik-SemiBoldItalic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 5B51A7A98F4144B79E95D14A /* Rubik-SemiBoldItalic.ttf */; };
 		D354A870B22A486A81283757 /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7787CB4632E445438431230B /* OFL.txt */; };
+		0E855C822B73473B8F30F77F /* BootSplash.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 393B286E783245758B8A6A05 /* BootSplash.storyboard */; };
+		F5C37682A88F4491A780FB74 /* Colors.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1B7E432DAF4846D7A0FB2CDE /* Colors.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -90,6 +92,8 @@
 		953604532B4D40548E787539 /* Rubik-SemiBold.ttf */ = {isa = PBXFileReference; name = "Rubik-SemiBold.ttf"; path = "../src/assets/fonts/Rubik-SemiBold.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
 		5B51A7A98F4144B79E95D14A /* Rubik-SemiBoldItalic.ttf */ = {isa = PBXFileReference; name = "Rubik-SemiBoldItalic.ttf"; path = "../src/assets/fonts/Rubik-SemiBoldItalic.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
 		7787CB4632E445438431230B /* OFL.txt */ = {isa = PBXFileReference; name = "OFL.txt"; path = "../src/assets/fonts/OFL.txt"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		393B286E783245758B8A6A05 /* BootSplash.storyboard */ = {isa = PBXFileReference; name = "BootSplash.storyboard"; path = "recipieapp/BootSplash.storyboard"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		1B7E432DAF4846D7A0FB2CDE /* Colors.xcassets */ = {isa = PBXFileReference; name = "Colors.xcassets"; path = "recipieapp/Colors.xcassets"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = folder.assetcatalog; explicitFileType = undefined; includeInIndex = 0; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -112,6 +116,8 @@
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
+				393B286E783245758B8A6A05 /* BootSplash.storyboard */,
+				1B7E432DAF4846D7A0FB2CDE /* Colors.xcassets */,
 			);
 			name = recipieapp;
 			sourceTree = "<group>";
@@ -300,6 +306,8 @@
 				DB1297F1DF0A4FE3A42B03D0 /* Rubik-SemiBold.ttf in Resources */,
 				CC0211197F5C43B5992FB00A /* Rubik-SemiBoldItalic.ttf in Resources */,
 				D354A870B22A486A81283757 /* OFL.txt in Resources */,
+				0E855C822B73473B8F30F77F /* BootSplash.storyboard in Resources */,
+				F5C37682A88F4491A780FB74 /* Colors.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
