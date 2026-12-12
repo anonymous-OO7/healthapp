@@ -1,6 +1,7 @@
 // src/utils/exerciseHelper.js
 
 import exercises from '../assets/data/exercises';
+import exerciseVideos from '../assets/animations/exercises';
 
 export const getExercisesByIds = exerciseIds => {
   if (!exerciseIds || !Array.isArray(exerciseIds)) {
@@ -53,4 +54,12 @@ export const formatExerciseValue = (type, value) => {
     return `${mins}:${secs}`;
   }
   return `×${value}`;
+};
+
+export const getExerciseMedia = (exercise, gender = 'man') => {
+  const entry = exerciseVideos[exercise.id];
+  const video = entry?.[gender] ?? entry?.man ?? entry?.woman;
+
+  if (video) return { type: 'video', source: video };
+  return { type: 'image', source: { uri: exercise.image } };
 };

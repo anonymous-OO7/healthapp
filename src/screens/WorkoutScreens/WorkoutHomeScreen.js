@@ -1,15 +1,17 @@
-import React, { useContext, useState, useMemo } from 'react';
+import React, { useContext, useState, useMemo, useCallback } from 'react';
 import {
   Text,
   View,
-  SafeAreaView,
   ScrollView,
   Pressable,
-  Platform,
   StatusBar,
   Image,
-  Dimensions,
+  StyleSheet,
+  Alert,
+  ActivityIndicator,
 } from 'react-native';
+import { BannerAdSize } from 'react-native-google-mobile-ads';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Feather from 'react-native-vector-icons/Feather';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useNavigation } from '@react-navigation/native';
@@ -24,9 +26,53 @@ import {
   getDifficultyColor,
 } from '../../utils/exerciseHelper';
 import HealthConnectCard from '../../components/molecules/HealthConnect/HealthConnectCard';
+import {
+  BannerAdComponent,
+  AdLoadingOverlay,
+} from '../../components/molecules/ads';
+import RewardedUnlockModal from '../../components/molecules/ads/RewardedUnlockModal';
+import { useFrequencyInterstitial } from '../../common/hooks/useFrequencyInterstitial';
+import { useRewardedUnlock } from '../../common/hooks/useRewardedUnlock';
+import {
+  getBannerUnitId,
+  withInFeedAds,
+  requiresRewardedUnlock,
+} from '../../utils/adUnits';
 import styles from './WorkoutHomeScreen.styles';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+// ── Ad settings ───────────────────────────────────────────────────────────────
+const INTERSTITIAL_EVERY = 3; // interstitial on every 3rd challenge/workout tap
+const WORKOUTS_PER_AD = 3; // banner after every 3 workouts
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+const DAY_NAMES = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+const generateWeekDays = () => {
+  const today = new Date();
+  const currentDay = today.getDay();
+  const monday = new Date(today);
+  monday.setDate(today.getDate() - (currentDay === 0 ? 6 : currentDay - 1));
+
+  return DAY_NAMES.map((day, i) => {
+    const date = new Date(monday);
+    date.setDate(monday.getDate() + i);
+    const isToday = date.toDateString() === today.toDateString();
+    return {
+      day,
+      date: date.getDate(),
+      isToday,
+      isPast: date < today && !isToday,
+    };
+  });
+};
+
+const getGreeting = () => {
+  const hour = new Date().getHours();
+  if (hour >= 5 && hour < 12) return 'Good Morning';
+  if (hour >= 12 && hour < 17) return 'Good Afternoon';
+  if (hour >= 17 && hour < 21) return 'Good Evening';
+  return 'Good Night';
+};
 
 const WorkoutHomeScreen = props => {
   const navigation = useNavigation();
@@ -40,94 +86,139 @@ const WorkoutHomeScreen = props => {
 
   const [selectedBodyType, setSelectedBodyType] = useState('all');
 
-  const generateWeekDays = () => {
-    const today = new Date();
-    const currentDay = today.getDay();
-    const monday = new Date(today);
-    monday.setDate(today.getDate() - (currentDay === 0 ? 6 : currentDay - 1));
+  // Shared counter: challenge taps + workout taps count together
+  const { isLoading: isAdLoading, navigateWithAd } = useFrequencyInterstitial({
+    every: INTERSTITIAL_EVERY,
+    counterKey: 'workouts',
+  });
 
-    const days = [];
-    const dayNames = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  // Rewarded unlocks for advanced items
+  const { isUnlocked, unlock, showRewardedAd } = useRewardedUnlock();
+  const [pendingUnlock, setPendingUnlock] = useState(null); // { kind, item, params }
+  const [isRewardLoading, setIsRewardLoading] = useState(false);
 
-    for (let i = 0; i < 7; i++) {
-      const date = new Date(monday);
-      date.setDate(monday.getDate() + i);
-      days.push({
-        day: dayNames[i],
-        date: date.getDate(),
-        isToday: date.toDateString() === today.toDateString(),
-        isPast: date < today && date.toDateString() !== today.toDateString(),
-      });
-    }
-
-    return days;
-  };
-
-  const weekDays = generateWeekDays();
+  const weekDays = useMemo(generateWeekDays, []);
 
   const filteredBodyTypes = useMemo(() => {
-    if (selectedBodyType === 'all') {
-      return bodyTypes;
-    }
+    if (selectedBodyType === 'all') return bodyTypes;
     return bodyTypes.filter(bt => bt.id === selectedBodyType);
   }, [selectedBodyType]);
 
-  const getGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour >= 5 && hour < 12) return 'Good Morning';
-    if (hour >= 12 && hour < 17) return 'Good Afternoon';
-    if (hour >= 17 && hour < 21) return 'Good Evening';
-    return 'Good Night';
-  };
-
-  const handleBodyTypePress = item => {
-    const exercises = getExercisesByIds(item.exerciseIds);
-    navigation.navigate('Workout', {
-      id: item.id,
-      name: item.name,
-      image: item.image,
-      description: item.description,
-      duration: calculateTotalDuration(item.exerciseIds),
-      calories: calculateTotalCalories(item.exerciseIds),
-      totalExercises: exercises.length,
-      exercises: exercises,
-      difficulty: item.difficulty,
-      isChallenge: false,
-    });
-  };
-
-  const handleChallengePress = item => {
-    const exercises = getExercisesByIds(item.exerciseIds);
-    const progress = getChallengeProgress(item.id);
-
-    navigation.navigate('Workout', {
-      id: item.id,
-      name: item.name,
-      image: item.image,
-      description: item.description,
-      duration: calculateTotalDuration(item.exerciseIds),
-      calories: calculateTotalCalories(item.exerciseIds),
-      totalExercises: exercises.length,
-      exercises: exercises,
-      difficulty: item.difficulty,
-      isChallenge: true,
-      durationDays: item.durationDays,
-      badge: item.badge,
-      progress: progress,
-    });
-  };
-
-  const weeklyProgress = Math.min(
-    (workoutsCompletedThisWeek / weeklyGoal) * 100,
-    100,
+  const workoutFeed = useMemo(
+    () => withInFeedAds(filteredBodyTypes, WORKOUTS_PER_AD, 'workout-ad'),
+    [filteredBodyTypes],
   );
+
+  // Guard against a 0 / missing weekly goal (avoids NaN% / Infinity%)
+  const weeklyProgress =
+    weeklyGoal > 0
+      ? Math.min(((workoutsCompletedThisWeek || 0) / weeklyGoal) * 100, 100)
+      : 0;
+
+  const handleBodyTypePress = useCallback(
+    item => {
+      const exercises = getExercisesByIds(item.exerciseIds);
+      const params = {
+        id: item.id,
+        name: item.name,
+        image: item.image,
+        description: item.description,
+        duration: calculateTotalDuration(item.exerciseIds),
+        calories: calculateTotalCalories(item.exerciseIds),
+        totalExercises: exercises.length,
+        exercises,
+        difficulty: item.difficulty,
+        isChallenge: false,
+      };
+
+      // Advanced + still locked → rewarded flow (no interstitial)
+      if (requiresRewardedUnlock(item) && !isUnlocked(item.id)) {
+        setPendingUnlock({ kind: 'workout', item, params });
+        return;
+      }
+      navigateWithAd(() => navigation.navigate('Workout', params));
+    },
+    [navigation, navigateWithAd, isUnlocked],
+  );
+
+  const handleChallengePress = useCallback(
+    item => {
+      const exercises = getExercisesByIds(item.exerciseIds);
+      const progress = getChallengeProgress(item.id);
+      const params = {
+        id: item.id,
+        name: item.name,
+        image: item.image,
+        description: item.description,
+        duration: calculateTotalDuration(item.exerciseIds),
+        calories: calculateTotalCalories(item.exerciseIds),
+        totalExercises: exercises.length,
+        exercises,
+        difficulty: item.difficulty,
+        isChallenge: true,
+        durationDays: item.durationDays,
+        badge: item.badge,
+        progress,
+      };
+
+      // A started challenge stays open; otherwise advanced ones need a reward
+      if (requiresRewardedUnlock(item) && !progress && !isUnlocked(item.id)) {
+        setPendingUnlock({ kind: 'challenge', item, params });
+        return;
+      }
+      navigateWithAd(() => navigation.navigate('Workout', params));
+    },
+    [navigation, navigateWithAd, getChallengeProgress, isUnlocked],
+  );
+
+  // User agreed to watch the rewarded ad
+  const handleWatchRewarded = useCallback(async () => {
+    if (!pendingUnlock) return;
+    const { kind, item, params } = pendingUnlock;
+
+    // Close the prompt first – a full-screen ad can't open over a Modal on iOS
+    setPendingUnlock(null);
+    setIsRewardLoading(true);
+
+    const result = await showRewardedAd(
+      kind === 'challenge' ? 'challenges' : 'bodyFocus',
+      { onLoaded: () => setIsRewardLoading(false) },
+    );
+    setIsRewardLoading(false);
+
+    if (result === 'earned') {
+      await unlock(item.id);
+      navigation.navigate('Workout', params);
+    } else if (result === 'unavailable') {
+      // No ad to show (no fill / offline) – don't block the user
+      navigation.navigate('Workout', params);
+    } else {
+      Alert.alert(
+        'Not unlocked',
+        'Watch the full ad to unlock this ' +
+          (kind === 'challenge' ? 'challenge.' : 'workout.'),
+      );
+    }
+  }, [pendingUnlock, showRewardedAd, unlock, navigation]);
+
+  const openDrawer = () => {
+    if (props?.props?.navigation?.openDrawer) {
+      props.props.navigation.openDrawer();
+    } else if (props?.navigation?.openDrawer) {
+      props.navigation.openDrawer();
+    }
+  };
 
   const renderChallengeCard = item => {
     const progress = getChallengeProgress(item.id);
-    const isStarted = progress !== null;
-    const progressPercent = isStarted
-      ? (progress.completedDays.length / item.durationDays) * 100
-      : 0;
+    const isStarted = !!progress;
+    const isLocked =
+      requiresRewardedUnlock(item) && !isStarted && !isUnlocked(item.id);
+    const completedDays = progress?.completedDays?.length || 0;
+    const progressPercent =
+      isStarted && item.durationDays > 0
+        ? Math.min((completedDays / item.durationDays) * 100, 100)
+        : 0;
 
     return (
       <Pressable
@@ -144,6 +235,13 @@ const WorkoutHomeScreen = props => {
           </Text>
         </View>
 
+        {isLocked && (
+          <View style={adStyles.lockPill}>
+            <Feather name="lock" size={11} color="#FFFFFF" />
+            <Text style={adStyles.lockPillText}>Unlock</Text>
+          </View>
+        )}
+
         {isStarted && (
           <View style={styles.progressBadge}>
             <Text style={styles.progressBadgeText}>
@@ -153,8 +251,12 @@ const WorkoutHomeScreen = props => {
         )}
 
         <View style={styles.challengeContent}>
-          <Text style={styles.challengeTitle}>{item.name}</Text>
-          <Text style={styles.challengeSubtitle}>{item.description}</Text>
+          <Text style={styles.challengeTitle} numberOfLines={1}>
+            {item.name}
+          </Text>
+          <Text style={styles.challengeSubtitle} numberOfLines={2}>
+            {item.description}
+          </Text>
 
           {isStarted && (
             <View style={styles.challengeProgressBar}>
@@ -188,26 +290,33 @@ const WorkoutHomeScreen = props => {
     );
   };
 
-  const openDrawer = () => {
-    if (props?.props?.navigation?.openDrawer) {
-      props.props.navigation.openDrawer();
-    } else if (props?.navigation?.openDrawer) {
-      props.navigation.openDrawer();
-    }
-  };
-
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <StatusBar barStyle="dark-content" backgroundColor="#FAFAFA" />
+      <AdLoadingOverlay visible={isAdLoading} message="Loading..." />
+
+      <RewardedUnlockModal
+        visible={!!pendingUnlock}
+        itemName={pendingUnlock?.item?.name}
+        itemType={pendingUnlock?.kind === 'challenge' ? 'challenge' : 'workout'}
+        onWatch={handleWatchRewarded}
+        onClose={() => setPendingUnlock(null)}
+      />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
+        // index 5 = the "Body Focus" chip section below (keep in sync)
         stickyHeaderIndices={[5]}
         contentContainerStyle={styles.scrollContent}
       >
+        {/* 0 ── Top bar */}
         <View style={styles.topBar}>
           <View style={styles.topBarLeftContainer}>
-            <Pressable style={styles.drawerIconBtn} onPress={openDrawer}>
+            <Pressable
+              style={styles.drawerIconBtn}
+              onPress={openDrawer}
+              hitSlop={8}
+            >
               <Feather name="menu" size={22} color="#1A1A1A" />
             </Pressable>
             <View style={styles.topBarLeft}>
@@ -215,27 +324,24 @@ const WorkoutHomeScreen = props => {
             </View>
           </View>
           <View style={styles.topBarRight}>
-            <Pressable style={styles.headerIconBtn} onPress={openDrawer}>
+            {/* Bell no longer opens the drawer – hook up notifications here */}
+            <Pressable style={styles.headerIconBtn} hitSlop={8}>
               <Feather name="bell" size={20} color="#1A1A1A" />
             </Pressable>
-            {/* <Image
-              source={{
-                uri: 'https://static.vecteezy.com/system/resources/previews/019/900/322/non_2x/happy-young-cute-illustration-face-profile-png.png',
-              }}
-              style={styles.profileImage}
-            /> */}
           </View>
         </View>
 
+        {/* 1 ── Health Connect */}
         <HealthConnectCard />
 
+        {/* 2 ── Stats */}
         <View style={styles.statsRow}>
           <View style={styles.statItem}>
             <View style={[styles.statIcon, { backgroundColor: '#FFF3E0' }]}>
               <Text style={styles.statIconText}>🔥</Text>
             </View>
             <View>
-              <Text style={styles.statValue}>{currentStreak}</Text>
+              <Text style={styles.statValue}>{currentStreak || 0}</Text>
               <Text style={styles.statLabel}>Streak</Text>
             </View>
           </View>
@@ -245,7 +351,7 @@ const WorkoutHomeScreen = props => {
               <Text style={styles.statIconText}>💪</Text>
             </View>
             <View>
-              <Text style={styles.statValue}>{totalWorkouts}</Text>
+              <Text style={styles.statValue}>{totalWorkouts || 0}</Text>
               <Text style={styles.statLabel}>Workouts</Text>
             </View>
           </View>
@@ -256,22 +362,24 @@ const WorkoutHomeScreen = props => {
             </View>
             <View>
               <Text style={styles.statValue}>
-                {workoutsCompletedThisWeek}/{weeklyGoal}
+                {workoutsCompletedThisWeek || 0}/{weeklyGoal || 0}
               </Text>
               <Text style={styles.statLabel}>This Week</Text>
             </View>
           </View>
         </View>
 
+        {/* 3 ── Weekly goal */}
         <View style={styles.weeklyGoalCard}>
           <View style={styles.goalHeader}>
             <View>
               <Text style={styles.goalLabel}>Weekly Goal</Text>
               <Text style={styles.goalProgress}>
-                {workoutsCompletedThisWeek} of {weeklyGoal} workouts completed
+                {workoutsCompletedThisWeek || 0} of {weeklyGoal || 0} workouts
+                completed
               </Text>
             </View>
-            <Pressable style={styles.editBtn}>
+            <Pressable style={styles.editBtn} hitSlop={8}>
               <Feather name="edit-2" size={16} color="#0066FF" />
             </Pressable>
           </View>
@@ -294,8 +402,8 @@ const WorkoutHomeScreen = props => {
                 <View
                   style={[
                     styles.dayNum,
-                    item.isToday && styles.dayNumSelected,
                     item.isPast && styles.dayNumPast,
+                    item.isToday && styles.dayNumSelected,
                   ]}
                 >
                   <Text
@@ -312,10 +420,11 @@ const WorkoutHomeScreen = props => {
           </View>
         </View>
 
+        {/* 4 ── Challenges */}
         <View>
           <View style={styles.sectionHeaderWithAction}>
             <Text style={styles.sectionTitle}>🔥 Challenges</Text>
-            <Pressable>
+            <Pressable hitSlop={8}>
               <Text style={styles.seeAllText}>See All</Text>
             </Pressable>
           </View>
@@ -325,14 +434,15 @@ const WorkoutHomeScreen = props => {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.challengeList}
           >
-            {challenges.map(item => renderChallengeCard(item))}
+            {challenges.map(renderChallengeCard)}
           </ScrollView>
         </View>
 
+        {/* 5 ── Body focus chips (sticky) */}
         <View style={styles.stickyChipSection}>
           <View style={styles.sectionHeaderWithAction}>
             <Text style={styles.sectionTitle}>Body Focus</Text>
-            <Pressable>
+            <Pressable hitSlop={8}>
               <Text style={styles.seeAllText}>See All</Text>
             </Pressable>
           </View>
@@ -384,76 +494,169 @@ const WorkoutHomeScreen = props => {
           </View>
         </View>
 
+        {/* 6 ── Workouts (banner after every 3) */}
         <View style={styles.workoutsContainer}>
-          {filteredBodyTypes.map(item => (
-            <Pressable
-              key={item.id}
-              style={styles.workoutCard}
-              onPress={() => handleBodyTypePress(item)}
-            >
-              <Image source={{ uri: item.image }} style={styles.workoutImage} />
-
-              <View style={styles.workoutContent}>
-                <View style={styles.workoutInfo}>
-                  <View style={styles.workoutTitleRow}>
-                    <Text style={styles.workoutIcon}>{item.icon}</Text>
-                    <Text style={styles.workoutTitle}>{item.name}</Text>
-                  </View>
-                  <Text style={styles.workoutSubtitle}>{item.description}</Text>
-
-                  <View style={styles.workoutMeta}>
-                    <View style={styles.metaItem}>
-                      <Feather name="clock" size={14} color="#8E8E93" />
-                      <Text style={styles.workoutMetaText}>
-                        {calculateTotalDuration(item.exerciseIds)} mins
-                      </Text>
-                    </View>
-                    <View style={styles.metaDivider} />
-                    <View style={styles.metaItem}>
-                      <Feather name="activity" size={14} color="#8E8E93" />
-                      <Text style={styles.workoutMetaText}>
-                        {item.exerciseIds.length} exercises
-                      </Text>
-                    </View>
-                    <View style={styles.metaDivider} />
-                    <View
-                      style={[
-                        styles.workoutDifficultyBadge,
-                        {
-                          backgroundColor: `${getDifficultyColor(
-                            item.difficulty,
-                          )}20`,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.workoutDifficultyText,
-                          { color: getDifficultyColor(item.difficulty) },
-                        ]}
-                      >
-                        {item.difficulty}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-
-                <View style={styles.workoutAction}>
-                  <MaterialCommunityIcons
-                    name="lightning-bolt"
-                    size={24}
-                    color="#0066FF"
+          {workoutFeed.map(entry => {
+            if (entry.type === 'ad') {
+              return (
+                <View key={entry.id} style={adStyles.inFeedAdContainer}>
+                  <BannerAdComponent
+                    size={BannerAdSize.MEDIUM_RECTANGLE}
+                    unitId={getBannerUnitId('workouts', entry.adIndex)}
+                    containerStyle={adStyles.inFeedAd}
                   />
                 </View>
-              </View>
-            </Pressable>
-          ))}
+              );
+            }
+
+            const item = entry.item;
+            const isLocked =
+              requiresRewardedUnlock(item) && !isUnlocked(item.id);
+            return (
+              <Pressable
+                key={item.id}
+                style={styles.workoutCard}
+                onPress={() => handleBodyTypePress(item)}
+              >
+                <Image
+                  source={{ uri: item.image }}
+                  style={styles.workoutImage}
+                />
+
+                <View style={styles.workoutContent}>
+                  <View style={styles.workoutInfo}>
+                    <View style={styles.workoutTitleRow}>
+                      <Text style={styles.workoutIcon}>{item.icon}</Text>
+                      <Text style={styles.workoutTitle} numberOfLines={1}>
+                        {item.name}
+                      </Text>
+                    </View>
+                    <Text style={styles.workoutSubtitle} numberOfLines={2}>
+                      {item.description}
+                    </Text>
+
+                    <View style={styles.workoutMeta}>
+                      <View style={styles.metaItem}>
+                        <Feather name="clock" size={14} color="#8E8E93" />
+                        <Text style={styles.workoutMetaText}>
+                          {calculateTotalDuration(item.exerciseIds)} mins
+                        </Text>
+                      </View>
+                      <View style={styles.metaDivider} />
+                      <View style={styles.metaItem}>
+                        <Feather name="activity" size={14} color="#8E8E93" />
+                        <Text style={styles.workoutMetaText}>
+                          {item.exerciseIds.length} exercises
+                        </Text>
+                      </View>
+                      <View style={styles.metaDivider} />
+                      <View
+                        style={[
+                          styles.workoutDifficultyBadge,
+                          {
+                            backgroundColor: `${getDifficultyColor(
+                              item.difficulty,
+                            )}20`,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.workoutDifficultyText,
+                            { color: getDifficultyColor(item.difficulty) },
+                          ]}
+                        >
+                          {item.difficulty}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+
+                  <View style={styles.workoutAction}>
+                    {isLocked ? (
+                      <Feather name="lock" size={20} color="#0066FF" />
+                    ) : (
+                      <MaterialCommunityIcons
+                        name="lightning-bolt"
+                        size={24}
+                        color="#0066FF"
+                      />
+                    )}
+                  </View>
+                </View>
+              </Pressable>
+            );
+          })}
 
           <View style={{ height: 100 }} />
         </View>
       </ScrollView>
+
+      {/* Rewarded ad loader – a plain View (not a Modal) so the ad can open */}
+      {isRewardLoading && (
+        <View style={adStyles.rewardLoader}>
+          <View style={adStyles.rewardLoaderCard}>
+            <ActivityIndicator size="large" color="#0066FF" />
+            <Text style={adStyles.rewardLoaderText}>Loading ad...</Text>
+          </View>
+        </View>
+      )}
     </SafeAreaView>
   );
 };
 
 export default WorkoutHomeScreen;
+
+// In-feed ad styles (kept here so WorkoutHomeScreen.styles stays unchanged)
+const adStyles = StyleSheet.create({
+  inFeedAdContainer: {
+    alignItems: 'center',
+    marginVertical: 8,
+  },
+  inFeedAd: {
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: 'transparent',
+  },
+
+  // "Unlock" pill on locked challenge cards
+  lockPill: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  lockPillText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '600',
+    marginLeft: 4,
+  },
+
+  // Full-screen loader while the rewarded ad loads
+  rewardLoader: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 20,
+    zIndex: 20,
+  },
+  rewardLoaderCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    paddingVertical: 24,
+    paddingHorizontal: 32,
+    alignItems: 'center',
+  },
+  rewardLoaderText: {
+    marginTop: 12,
+    fontSize: 15,
+    color: '#333333',
+  },
+});

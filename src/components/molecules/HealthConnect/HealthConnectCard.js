@@ -1,21 +1,26 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
   Pressable,
   ActivityIndicator,
   Platform,
+  AppState,
 } from 'react-native';
 import Feather from 'react-native-vector-icons/Feather';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useNavigation } from '@react-navigation/native';
+import { initialize, requestPermission } from 'react-native-health-connect';
 import useHealthConnect from '../../../hooks/useHealthConnect.js';
-import usePermissionFlow from '../../../hooks/usePermissionFlow.js';
-import HealthPermissionModal from '../../HealthPermissionModal/HealthPermissionModal.jsx';
+import HealthPermissionModal, {
+  HEALTH_PERMISSIONS,
+  HEALTH_CONNECT_PERMISSIONS,
+} from '../../HealthPermissionModal/HealthPermissionModal.jsx';
 import styles from './HealthConnectCard.styles';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 const STEP_GOAL = 10000;
+const TOTAL_PERMISSIONS = HEALTH_PERMISSIONS.length;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const formatSleepDuration = minutes => {
@@ -28,8 +33,8 @@ const formatSleepDuration = minutes => {
 };
 
 const formatNumber = num => {
-  if (num === null || num === undefined) return '0';
-  return num.toLocaleString();
+  if (num === null || num === undefined || Number.isNaN(num)) return '0';
+  return Math.round(num).toLocaleString();
 };
 
 const formatDistance = value => {
@@ -37,9 +42,12 @@ const formatDistance = value => {
   return Number(value).toFixed(1);
 };
 
+const formatTime = date =>
+  date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
 // ── Sub-components ────────────────────────────────────────────────────────────
 const ProgressBar = ({ progress }) => {
-  const clamped = Math.max(0, Math.min(progress, 1));
+  const clamped = Math.max(0, Math.min(progress || 0, 1));
   return (
     <View style={styles.progressTrack}>
       <View style={[styles.progressFill, { width: `${clamped * 100}%` }]} />
@@ -53,7 +61,7 @@ const MetricTile = ({ icon, iconBg, value, unit, label }) => (
       {icon}
     </View>
     <Text style={styles.metricLabel}>{label}</Text>
-    <Text style={styles.metricValue}>
+    <Text style={styles.metricValue} numberOfLines={1}>
       {value}
       {unit ? <Text style={styles.metricUnit}> {unit}</Text> : null}
     </Text>
@@ -63,7 +71,9 @@ const MetricTile = ({ icon, iconBg, value, unit, label }) => (
 const InsightPill = ({ icon, text }) => (
   <View style={styles.insightPill}>
     {icon}
-    <Text style={styles.insightText}>{text}</Text>
+    <Text style={styles.insightText} numberOfLines={2}>
+      {text}
+    </Text>
   </View>
 );
 
@@ -106,25 +116,12 @@ const HealthConnectCard = () => {
   const [lastSync, setLastSync] = useState(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // ── Permission Flow ──────────────────────────────────────────────────────
-  const {
-    isFlowVisible,
-    currentPermission,
-    currentIndex,
-    totalCount,
-    isRequesting,
-    startFlow,
-    handleAllow,
-    handleSkip,
-    handleDenyAll,
-  } = usePermissionFlow({
-    onComplete: async ({ granted, deniedAll }) => {
-      if (deniedAll || granted.length === 0) return;
-      await checkGrantedPermissions();
-      await refresh();
-      setLastSync(new Date());
-    },
-  });
+  // ── Permission state (single request for everything) ────────────────────
+  const [isModalVisible, setIsModalVisible] = useState(false);
+  const [isRequesting, setIsRequesting] = useState(false);
+  const [grantedCount, setGrantedCount] = useState(null); // null = not asked yet
+  const [permissionError, setPermissionError] = useState(null);
+  const requestingRef = useRef(false);
 
   useEffect(() => {
     if (!isLoading && permissionsGranted) {
@@ -132,12 +129,64 @@ const HealthConnectCard = () => {
     }
   }, [isLoading, permissionsGranted]);
 
-  const handleRefresh = async () => {
+  // Re-check when the user comes back from Health Connect settings
+  useEffect(() => {
+    if (Platform.OS !== 'android') return undefined;
+    const sub = AppState.addEventListener('change', async state => {
+      if (state !== 'active' || !sdkAvailable || permissionsGranted) return;
+      try {
+        await checkGrantedPermissions();
+        await refresh();
+      } catch (e) {
+        // ignore – the card keeps showing the permission state
+      }
+    });
+    return () => sub.remove();
+  }, [sdkAvailable, permissionsGranted, checkGrantedPermissions, refresh]);
+
+  const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
-    await refresh();
-    setLastSync(new Date());
-    setIsRefreshing(false);
-  };
+    try {
+      await refresh();
+      setLastSync(new Date());
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [refresh]);
+
+  // One system dialog with every permission – user can tap "Allow all"
+  const handleAllowAll = useCallback(async () => {
+    if (requestingRef.current) return;
+    requestingRef.current = true;
+    setIsRequesting(true);
+    setPermissionError(null);
+
+    try {
+      const ready = await initialize();
+      if (!ready) {
+        throw new Error('Health Connect could not be started on this device.');
+      }
+
+      const granted =
+        (await requestPermission(HEALTH_CONNECT_PERMISSIONS)) || [];
+      setIsModalVisible(false);
+      setGrantedCount(granted.length);
+
+      if (granted.length > 0) {
+        await checkGrantedPermissions();
+        await refresh();
+        setLastSync(new Date());
+      }
+    } catch (e) {
+      setIsModalVisible(false);
+      setPermissionError(
+        e?.message || 'Something went wrong while requesting access.',
+      );
+    } finally {
+      requestingRef.current = false;
+      setIsRequesting(false);
+    }
+  }, [checkGrantedPermissions, refresh]);
 
   // ── Guards ───────────────────────────────────────────────────────────────
   if (Platform.OS !== 'android') {
@@ -197,17 +246,24 @@ const HealthConnectCard = () => {
   }
 
   if (!permissionsGranted) {
+    const askedBefore = grantedCount !== null;
+    const noneGranted = askedBefore && grantedCount === 0;
+    const someGranted =
+      askedBefore && grantedCount > 0 && grantedCount < TOTAL_PERMISSIONS;
+
+    let statusText = 'Permissions not yet granted';
+    if (noneGranted) statusText = 'No permissions were allowed';
+    if (someGranted) {
+      statusText = `${grantedCount} of ${TOTAL_PERMISSIONS} permissions allowed`;
+    }
+
     return (
       <View style={styles.container}>
         <HealthPermissionModal
-          visible={isFlowVisible}
-          permission={currentPermission}
-          currentIndex={currentIndex}
-          totalCount={totalCount}
-          onAllow={handleAllow}
-          onSkip={handleSkip}
-          onDenyAll={handleDenyAll}
+          visible={isModalVisible}
           isRequesting={isRequesting}
+          onAllowAll={handleAllowAll}
+          onClose={() => setIsModalVisible(false)}
         />
 
         <View style={styles.permissionCard}>
@@ -224,18 +280,27 @@ const HealthConnectCard = () => {
             />
           </View>
 
-          <Text style={styles.permissionTitle}>Health Access Needed</Text>
+          <Text style={styles.permissionTitle}>Connect your health data</Text>
           <Text style={styles.permissionDescription}>
-            We'll show you each permission one at a time and explain exactly
-            what data we read and why — before asking for access.
+            {noneGranted
+              ? 'If the permission screen did not appear, Android may be blocking repeated requests. Open Health Connect settings and turn access on there.'
+              : 'Allow access once to see your steps, calories, heart rate, sleep and distance right here.'}
           </Text>
 
           <StatusItem done={true} text="Health Connect is installed" />
-          <StatusItem done={false} text="Permissions not yet granted" />
+          <StatusItem done={false} text={statusText} />
 
-          <Pressable style={styles.permissionButton} onPress={startFlow}>
+          {!!permissionError && (
+            <StatusItem done={false} text={permissionError} />
+          )}
+
+          <Pressable
+            style={[styles.permissionButton, isRequesting && { opacity: 0.7 }]}
+            onPress={() => setIsModalVisible(true)}
+            disabled={isRequesting}
+          >
             <Text style={styles.permissionButtonText}>
-              Review & Grant Permissions
+              {someGranted ? 'Allow remaining access' : 'Allow access'}
             </Text>
           </Pressable>
 
@@ -243,7 +308,9 @@ const HealthConnectCard = () => {
             style={[styles.permissionButton, styles.secondaryButton]}
             onPress={openHealthConnect}
           >
-            <Text style={styles.secondaryButtonText}>Manage in Settings</Text>
+            <Text style={styles.secondaryButtonText}>
+              Open Health Connect settings
+            </Text>
           </Pressable>
         </View>
       </View>
@@ -259,8 +326,13 @@ const HealthConnectCard = () => {
           <Pressable
             style={[styles.permissionButton, { marginTop: 12 }]}
             onPress={handleRefresh}
+            disabled={isRefreshing}
           >
-            <Text style={styles.permissionButtonText}>Retry</Text>
+            {isRefreshing ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <Text style={styles.permissionButtonText}>Retry</Text>
+            )}
           </Pressable>
         </View>
       </View>
@@ -268,12 +340,13 @@ const HealthConnectCard = () => {
   }
 
   // ── Dashboard data ───────────────────────────────────────────────────────
-  const steps = healthData.steps || 0;
-  const calories = healthData.calories || 0;
-  const activeCalories = healthData.activeCalories || 0;
-  const heartRate = healthData.heartRate || null;
-  const sleepDuration = healthData.sleepDuration || 0;
-  const distance = healthData.distance || 0;
+  const data = healthData || {};
+  const steps = data.steps || 0;
+  const calories = data.calories || 0;
+  const activeCalories = data.activeCalories || 0;
+  const heartRate = data.heartRate || null;
+  const sleepDuration = data.sleepDuration || 0;
+  const distance = data.distance || 0;
 
   const stepProgress = steps / STEP_GOAL;
   const stepPercent = Math.min(100, Math.round(stepProgress * 100));
@@ -281,7 +354,7 @@ const HealthConnectCard = () => {
 
   const goalReached = steps >= STEP_GOAL;
   const insightText = goalReached
-    ? '🎉 Daily step goal reached!'
+    ? 'Daily step goal reached!'
     : `${formatNumber(stepsLeft)} steps left to reach your goal`;
 
   // ── Dashboard ────────────────────────────────────────────────────────────
@@ -308,6 +381,7 @@ const HealthConnectCard = () => {
             <Pressable
               style={[styles.iconButton, { marginRight: 8 }]}
               onPress={() => navigation.navigate('HealthHistory')}
+              hitSlop={6}
             >
               <Feather name="calendar" size={16} color="#0066FF" />
             </Pressable>
@@ -315,6 +389,7 @@ const HealthConnectCard = () => {
               style={styles.iconButton}
               onPress={handleRefresh}
               disabled={isRefreshing}
+              hitSlop={6}
             >
               {isRefreshing ? (
                 <ActivityIndicator size="small" color="#0066FF" />
@@ -364,12 +439,7 @@ const HealthConnectCard = () => {
                 : `${formatNumber(stepsLeft)} to go`}
             </Text>
             <Text style={styles.progressMetaText}>
-              {lastSync
-                ? `Synced ${lastSync.toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}`
-                : 'Syncing...'}
+              {lastSync ? `Synced ${formatTime(lastSync)}` : 'Syncing...'}
             </Text>
           </View>
 
@@ -396,7 +466,7 @@ const HealthConnectCard = () => {
                 />
               }
               iconBg="#FDECF3"
-              value={heartRate || '--'}
+              value={heartRate ? Math.round(heartRate) : '--'}
               unit={heartRate ? 'bpm' : ''}
               label="Heart Rate"
             />

@@ -19,10 +19,8 @@ import { FitnessContext } from './src/context/Context';
 import { ThemeProvider, useTheme } from './src/themes';
 import useSimpleInAppUpdate from './src/hooks/useSimpleInAppUpdate';
 import BootSplash from 'react-native-bootsplash';
-
 const LoadingScreen = () => {
   const { colors } = useTheme();
-  useSimpleInAppUpdate();
 
   return (
     <View
@@ -31,6 +29,11 @@ const LoadingScreen = () => {
       <ActivityIndicator size="large" color={colors.primary} />
     </View>
   );
+};
+
+const InAppUpdateChecker = () => {
+  useSimpleInAppUpdate();
+  return null;
 };
 
 const AppContent = () => {
@@ -81,6 +84,7 @@ const AppContent = () => {
         barStyle={isDark ? 'light-content' : 'dark-content'}
         backgroundColor={colors.headerBackground}
       />
+      <InAppUpdateChecker />
 
       <NavigationContainer theme={MyNavigationTheme}>
         <I18nextProvider i18n={i18n}>

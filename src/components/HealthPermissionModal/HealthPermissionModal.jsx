@@ -1,5 +1,5 @@
 // components/HealthPermissionModal/HealthPermissionModal.jsx
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -8,50 +8,99 @@ import {
   ScrollView,
   Animated,
   StyleSheet,
-  Dimensions,
+  ActivityIndicator,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import Feather from 'react-native-vector-icons/Feather';
 
-const { width } = Dimensions.get('window');
+// ── Every data type the app reads (single source of truth) ───────────────────
+// recordType must match react-native-health-connect record names.
+export const HEALTH_PERMISSIONS = [
+  {
+    recordType: 'Steps',
+    title: 'Steps',
+    desc: 'Daily step count and goal progress',
+    icon: 'shoe-print',
+    iconColor: '#0066FF',
+    iconBg: '#E8F1FF',
+  },
+  {
+    recordType: 'TotalCaloriesBurned',
+    title: 'Calories burned',
+    desc: 'Total energy you burn through the day',
+    icon: 'fire',
+    iconColor: '#FF6B4A',
+    iconBg: '#FFF1ED',
+  },
+  {
+    recordType: 'ActiveCaloriesBurned',
+    title: 'Active calories',
+    desc: 'Calories burned while you are active',
+    icon: 'lightning-bolt',
+    iconColor: '#FF9800',
+    iconBg: '#FFF6E5',
+  },
+  {
+    recordType: 'HeartRate',
+    title: 'Heart rate',
+    desc: 'Your latest heart rate reading',
+    icon: 'heart',
+    iconColor: '#E91E63',
+    iconBg: '#FDECF3',
+  },
+  {
+    recordType: 'SleepSession',
+    title: 'Sleep',
+    desc: 'How long you slept last night',
+    icon: 'bed',
+    iconColor: '#5C6BC0',
+    iconBg: '#EEF0FF',
+  },
+  {
+    recordType: 'Distance',
+    title: 'Distance',
+    desc: 'How far you walked or ran today',
+    icon: 'map-marker-distance',
+    iconColor: '#9C27B0',
+    iconBg: '#F7EDFB',
+  },
+];
+
+// Permission objects in the shape Health Connect expects
+export const HEALTH_CONNECT_PERMISSIONS = HEALTH_PERMISSIONS.map(p => ({
+  accessType: 'read',
+  recordType: p.recordType,
+}));
 
 const HealthPermissionModal = ({
   visible,
-  permission,
-  currentIndex,
-  totalCount,
-  onAllow,
-  onSkip,
-  onDenyAll,
+  onAllowAll,
+  onClose,
   isRequesting,
 }) => {
-  const scaleAnim = useRef(new Animated.Value(0.9)).current;
+  const scaleAnim = useRef(new Animated.Value(0.95)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (visible) {
       Animated.parallel([
         Animated.spring(scaleAnim, {
           toValue: 1,
           tension: 100,
-          friction: 8,
+          friction: 9,
           useNativeDriver: true,
         }),
         Animated.timing(opacityAnim, {
           toValue: 1,
-          duration: 200,
+          duration: 180,
           useNativeDriver: true,
         }),
       ]).start();
     } else {
-      scaleAnim.setValue(0.9);
+      scaleAnim.setValue(0.95);
       opacityAnim.setValue(0);
     }
-  }, [visible, permission?.id]);
-
-  if (!permission) return null;
-
-  const progressPercent = ((currentIndex + 1) / totalCount) * 100;
+  }, [visible, scaleAnim, opacityAnim]);
 
   return (
     <Modal
@@ -59,142 +108,98 @@ const HealthPermissionModal = ({
       transparent
       animationType="fade"
       statusBarTranslucent
+      onRequestClose={() => !isRequesting && onClose?.()}
     >
       <View style={styles.overlay}>
         <Animated.View
           style={[
             styles.modalContainer,
-            {
-              transform: [{ scale: scaleAnim }],
-              opacity: opacityAnim,
-            },
+            { transform: [{ scale: scaleAnim }], opacity: opacityAnim },
           ]}
         >
-          {/* ── Header ── */}
-          <View style={styles.header}>
-            <View style={styles.headerLeft}>
-              <MaterialCommunityIcons
-                name="shield-check"
-                size={16}
-                color="#0066FF"
-              />
-              <Text style={styles.headerLabel}>Health Data Permission</Text>
-            </View>
-            <Text style={styles.headerCount}>
-              {currentIndex + 1} of {totalCount}
-            </Text>
-          </View>
-
-          {/* ── Progress Bar ── */}
-          <View style={styles.progressBarTrack}>
-            <View
-              style={[styles.progressBarFill, { width: `${progressPercent}%` }]}
-            />
-          </View>
-
           <ScrollView
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.scrollContent}
           >
-            {/* ── Icon ── */}
-            <View
-              style={[
-                styles.iconContainer,
-                { backgroundColor: permission.iconBg },
-              ]}
-            >
+            {/* ── Header ── */}
+            <View style={styles.iconContainer}>
               <MaterialCommunityIcons
-                name={permission.icon}
-                size={36}
-                color={permission.iconColor}
+                name="heart-pulse"
+                size={34}
+                color="#0066FF"
               />
             </View>
-
-            {/* ── Title ── */}
-            <Text style={styles.permissionTitle}>{permission.title}</Text>
-            <Text style={styles.permissionSubtitle}>
-              {permission.shortDesc}
+            <Text style={styles.title}>Connect Health Connect</Text>
+            <Text style={styles.subtitle}>
+              Allow access once and your activity syncs automatically. On the
+              next screen, turn on{' '}
+              <Text style={styles.subtitleStrong}>Allow all</Text>.
             </Text>
 
-            {/* ── What We Access ── */}
-            <View style={styles.infoBox}>
-              <View style={styles.infoBoxHeader}>
-                <Feather name="database" size={14} color="#0066FF" />
-                <Text style={styles.infoBoxTitle}>What we access</Text>
-              </View>
-              <Text style={styles.infoBoxText}>{permission.whatWeAccess}</Text>
-            </View>
-
-            {/* ── Why We Need It ── */}
-            <View style={[styles.infoBox, styles.whyBox]}>
-              <View style={styles.infoBoxHeader}>
-                <Feather name="info" size={14} color="#FF9800" />
-                <Text style={[styles.infoBoxTitle, { color: '#E65100' }]}>
-                  Why we need it
-                </Text>
-              </View>
-              <Text style={styles.infoBoxText}>{permission.whyWeNeedIt}</Text>
-            </View>
-
-            {/* ── Benefits ── */}
-            <View style={styles.benefitsContainer}>
-              <Text style={styles.benefitsTitle}>Benefits to you</Text>
-              {permission.benefits.map((benefit, index) => (
-                <View key={index} style={styles.benefitRow}>
-                  <View style={styles.benefitDot} />
-                  <Text style={styles.benefitText}>{benefit}</Text>
+            {/* ── What we read ── */}
+            <Text style={styles.sectionLabel}>What we read</Text>
+            <View style={styles.list}>
+              {HEALTH_PERMISSIONS.map((p, index) => (
+                <View
+                  key={p.recordType}
+                  style={[
+                    styles.row,
+                    index === HEALTH_PERMISSIONS.length - 1 && styles.rowLast,
+                  ]}
+                >
+                  <View style={[styles.rowIcon, { backgroundColor: p.iconBg }]}>
+                    <MaterialCommunityIcons
+                      name={p.icon}
+                      size={18}
+                      color={p.iconColor}
+                    />
+                  </View>
+                  <View style={styles.rowText}>
+                    <Text style={styles.rowTitle}>{p.title}</Text>
+                    <Text style={styles.rowDesc}>{p.desc}</Text>
+                  </View>
                 </View>
               ))}
             </View>
 
-            {/* ── Privacy Note ── */}
+            {/* ── Privacy note ── */}
             <View style={styles.privacyNote}>
-              <Feather name="lock" size={12} color="#4CAF50" />
+              <Feather name="lock" size={13} color="#2E7D32" />
               <Text style={styles.privacyNoteText}>
-                Your data is read-only and never sold or shared with third
-                parties. You can revoke access anytime in Health Connect
-                settings.
+                Read-only access. Your data is never sold or shared, and you can
+                change access anytime in Health Connect settings.
               </Text>
             </View>
           </ScrollView>
 
-          {/* ── Action Buttons ── */}
+          {/* ── Actions ── */}
           <View style={styles.actionsContainer}>
             <Pressable
-              style={[
+              style={({ pressed }) => [
                 styles.allowButton,
-                isRequesting && styles.buttonDisabled,
+                (isRequesting || pressed) && styles.buttonDimmed,
               ]}
-              onPress={onAllow}
+              onPress={onAllowAll}
               disabled={isRequesting}
             >
               {isRequesting ? (
-                <Text style={styles.allowButtonText}>Requesting...</Text>
+                <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
                 <>
-                  <Feather name="check" size={18} color="#fff" />
-                  <Text style={styles.allowButtonText}>Allow Access</Text>
+                  <Feather name="check" size={18} color="#FFFFFF" />
+                  <Text style={styles.allowButtonText}>Allow all</Text>
                 </>
               )}
             </Pressable>
 
-            <View style={styles.secondaryActions}>
-              <Pressable
-                style={styles.skipButton}
-                onPress={onSkip}
-                disabled={isRequesting}
-              >
-                <Text style={styles.skipButtonText}>Skip This</Text>
-              </Pressable>
-
-              <Pressable
-                style={styles.denyButton}
-                onPress={onDenyAll}
-                disabled={isRequesting}
-              >
-                <Text style={styles.denyButtonText}>Deny All</Text>
-              </Pressable>
-            </View>
+            <Pressable
+              style={styles.notNowButton}
+              onPress={onClose}
+              disabled={isRequesting}
+              hitSlop={8}
+            >
+              <Text style={styles.notNowText}>Not now</Text>
+            </Pressable>
           </View>
         </Animated.View>
       </View>
@@ -205,13 +210,13 @@ const HealthPermissionModal = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 20,
   },
   modalContainer: {
-    backgroundColor: '#fff',
+    backgroundColor: '#FFFFFF',
     borderRadius: 24,
     width: '100%',
     maxWidth: 420,
@@ -220,219 +225,142 @@ const styles = StyleSheet.create({
     elevation: 10,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.3,
+    shadowOpacity: 0.2,
     shadowRadius: 16,
+  },
+  scrollContent: {
+    paddingHorizontal: 20,
+    paddingTop: 24,
+    paddingBottom: 8,
   },
 
   // Header
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 10,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  headerLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#0066FF',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-  },
-  headerCount: {
-    fontSize: 12,
-    color: '#999',
-    fontWeight: '500',
-  },
-
-  // Progress
-  progressBarTrack: {
-    height: 3,
-    backgroundColor: '#F0F0F0',
-    marginHorizontal: 20,
-    borderRadius: 2,
-    marginBottom: 4,
-  },
-  progressBarFill: {
-    height: 3,
-    backgroundColor: '#0066FF',
-    borderRadius: 2,
-  },
-
-  // Scroll
-  scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 8,
-    alignItems: 'center',
-  },
-
-  // Icon
   iconContainer: {
-    width: 80,
-    height: 80,
-    borderRadius: 24,
+    width: 68,
+    height: 68,
+    borderRadius: 20,
+    backgroundColor: '#E8F1FF',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 16,
-  },
-
-  // Title
-  permissionTitle: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: '#1A1A1A',
-    textAlign: 'center',
-    marginBottom: 4,
-  },
-  permissionSubtitle: {
-    fontSize: 14,
-    color: '#888',
-    textAlign: 'center',
-    marginBottom: 20,
-  },
-
-  // Info Boxes
-  infoBox: {
-    backgroundColor: '#F0F6FF',
-    borderRadius: 12,
-    padding: 14,
-    width: '100%',
-    marginBottom: 10,
-    borderLeftWidth: 3,
-    borderLeftColor: '#0066FF',
-  },
-  whyBox: {
-    backgroundColor: '#FFF8F0',
-    borderLeftColor: '#FF9800',
-  },
-  infoBoxHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 6,
-  },
-  infoBoxTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#0066FF',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  infoBoxText: {
-    fontSize: 13,
-    color: '#444',
-    lineHeight: 20,
-  },
-
-  // Benefits
-  benefitsContainer: {
-    width: '100%',
+    alignSelf: 'center',
     marginBottom: 14,
   },
-  benefitsTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#333',
-    marginBottom: 8,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+  title: {
+    fontSize: 20,
+    fontWeight: '600',
+    color: '#1A1A1A',
+    textAlign: 'center',
   },
-  benefitRow: {
+  subtitle: {
+    fontSize: 14,
+    color: '#777777',
+    textAlign: 'center',
+    lineHeight: 20,
+    marginTop: 6,
+    marginBottom: 20,
+  },
+  subtitleStrong: {
+    color: '#1A1A1A',
+    fontWeight: '600',
+  },
+
+  // List
+  sectionLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#999999',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    marginBottom: 8,
+  },
+  list: {
+    backgroundColor: '#FAFAFA',
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    marginBottom: 14,
+  },
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 6,
-    gap: 10,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E6E6E6',
   },
-  benefitDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#4CAF50',
+  rowLast: {
+    borderBottomWidth: 0,
   },
-  benefitText: {
-    fontSize: 13,
-    color: '#555',
+  rowIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  rowText: {
     flex: 1,
-    lineHeight: 18,
+  },
+  rowTitle: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#1A1A1A',
+  },
+  rowDesc: {
+    fontSize: 12,
+    color: '#888888',
+    marginTop: 2,
   },
 
   // Privacy
   privacyNote: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 8,
-    backgroundColor: '#F0FFF4',
-    borderRadius: 10,
+    backgroundColor: '#F0FAF2',
+    borderRadius: 12,
     padding: 12,
-    width: '100%',
-    marginBottom: 4,
   },
   privacyNoteText: {
+    flex: 1,
+    marginLeft: 8,
     fontSize: 12,
     color: '#2E7D32',
-    flex: 1,
     lineHeight: 18,
   },
 
   // Actions
   actionsContainer: {
-    padding: 20,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#F5F5F5',
-    gap: 10,
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 18,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#EEEEEE',
   },
   allowButton: {
     backgroundColor: '#0066FF',
     borderRadius: 14,
-    paddingVertical: 16,
+    height: 52,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
   },
-  buttonDisabled: {
-    opacity: 0.6,
+  buttonDimmed: {
+    opacity: 0.75,
   },
   allowButtonText: {
-    color: '#fff',
+    color: '#FFFFFF',
     fontSize: 16,
-    fontWeight: '700',
-  },
-  secondaryActions: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  skipButton: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 12,
-    backgroundColor: '#F5F5F5',
-    alignItems: 'center',
-  },
-  skipButtonText: {
-    fontSize: 14,
     fontWeight: '600',
-    color: '#666',
+    marginLeft: 8,
   },
-  denyButton: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 12,
-    backgroundColor: '#FFF0F0',
+  notNowButton: {
     alignItems: 'center',
+    paddingVertical: 12,
+    marginTop: 4,
   },
-  denyButtonText: {
+  notNowText: {
     fontSize: 14,
-    fontWeight: '600',
-    color: '#D32F2F',
+    fontWeight: '500',
+    color: '#777777',
   },
 });
 

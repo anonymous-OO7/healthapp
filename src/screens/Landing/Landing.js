@@ -4,11 +4,9 @@ import {
   Text,
   StyleSheet,
   FlatList,
-  Image,
   Dimensions,
   TouchableOpacity,
   StatusBar,
-  Platform,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/core';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,29 +14,51 @@ import { responsiveFontSize } from 'react-native-responsive-dimensions';
 import { useTheme } from '../../themes';
 import { PrimaryButton } from '../../components/common/AppButton/Button';
 
+import {
+  RecipeSvg as RecipeIcon,
+  VideoSvg as VideoIcon,
+  WorkoutSvg as WorkoutIcon,
+  CheckCircleSvg as CheckIcon,
+} from '../../assets/svgs/SvgImages.js';
+
 const { width, height } = Dimensions.get('window');
 
 const SLIDES = [
   {
     id: '1',
-    image: require('../../assets/images/LandingImage1.png'),
+    Icon: RecipeIcon,
     title: 'Discover Recipes',
     subtitle:
       'Explore delicious recipes from around the world and add ingredients to your cart instantly.',
+    features: [
+      'Recipes from cuisines around the world',
+      'Add all ingredients to your cart in one tap',
+      'Save favourites to cook again later',
+    ],
   },
   {
     id: '2',
-    image: require('../../assets/images/LandingImage2.png'),
+    Icon: VideoIcon,
     title: 'Watch & Cook',
     subtitle:
       'Learn with step-by-step video tutorials and cook your favorite dishes with ease.',
+    features: [
+      'Step-by-step video guides',
+      'Pause and cook at your own pace',
+      'Handy tips for every skill level',
+    ],
   },
   {
     id: '3',
-    image: require('../../assets/images/LandingImage3.png'),
+    Icon: WorkoutIcon,
     title: 'Workout & Health',
     subtitle:
       'Follow guided workouts, track calories burned, and monitor your health progress.',
+    features: [
+      'Guided workouts for every level',
+      'Track calories burned each day',
+      'See your health progress over time',
+    ],
   },
 ];
 
@@ -46,6 +66,7 @@ const LandingScreen = () => {
   const navigation = useNavigation();
   const flatListRef = useRef(null);
   const [currentSlideIndex, setCurrentSlideIndex] = useState(0);
+  const [listHeight, setListHeight] = useState(0);
   const { colors, fonts } = useTheme();
   const styles = createStyles(colors, fonts);
 
@@ -74,20 +95,35 @@ const LandingScreen = () => {
   };
 
   const Slide = ({ item }) => {
+    const { Icon } = item;
     return (
-      <View style={styles.slideContainer}>
-        <View style={styles.imageWrapper}>
-          <View style={styles.imageInnerContainer}>
-            <Image
-              source={item.image}
-              style={styles.image}
-              resizeMode="contain"
-            />
-          </View>
+      <View style={[styles.slideContainer, { height: listHeight }]}>
+        {/* Icon badge */}
+        <View style={styles.iconBadge}>
+          <View style={styles.iconBadgeTint} />
+          <Icon width={64} height={64} color={colors.buttonPrimary} />
         </View>
+
+        {/* Title + subtitle */}
         <View style={styles.textBlock}>
           <Text style={styles.title}>{item.title}</Text>
           <Text style={styles.subtitle}>{item.subtitle}</Text>
+        </View>
+
+        {/* Feature list */}
+        <View style={styles.featureCard}>
+          {item.features.map((feature, index) => (
+            <View
+              key={feature}
+              style={[
+                styles.featureRow,
+                index === item.features.length - 1 && styles.featureRowLast,
+              ]}
+            >
+              <CheckIcon width={20} height={20} color={colors.buttonPrimary} />
+              <Text style={styles.featureText}>{feature}</Text>
+            </View>
+          ))}
         </View>
       </View>
     );
@@ -109,8 +145,9 @@ const LandingScreen = () => {
       {/* Slider List */}
       <FlatList
         ref={flatListRef}
+        style={styles.list}
+        onLayout={e => setListHeight(e.nativeEvent.layout.height)}
         onMomentumScrollEnd={updateCurrentSlideIndex}
-        contentContainerStyle={{ height: height * 0.75 }}
         showsHorizontalScrollIndicator={false}
         horizontal
         data={SLIDES}
@@ -169,41 +206,30 @@ const createStyles = (colors, fonts) =>
       fontFamily: fonts?.medium || 'Poppins-Medium',
       fontSize: 15,
     },
+    list: {
+      flex: 1,
+    },
     slideContainer: {
       width: width,
       alignItems: 'center',
+      justifyContent: 'center',
       paddingHorizontal: 20,
     },
-    imageWrapper: {
-      width: '90%',
-      height: '40%',
-      marginTop: 20,
-      borderRadius: 24,
-      backgroundColor: colors.imageBackground || '#F8F8F8',
-      // Shadow for iOS
-      shadowColor: colors.black || '#000',
-      shadowOffset: {
-        width: 0,
-        height: 8,
-      },
-      shadowOpacity: 0.15,
-      shadowRadius: 12,
-      // Shadow for Android
-      elevation: 10,
-      overflow: 'hidden',
-    },
-    imageInnerContainer: {
-      flex: 1,
+    iconBadge: {
+      width: 140,
+      height: 140,
+      borderRadius: 70,
       justifyContent: 'center',
       alignItems: 'center',
-      padding: 10,
+      overflow: 'hidden',
     },
-    image: {
-      width: '100%',
-      height: '100%',
+    iconBadgeTint: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: colors.buttonPrimary,
+      opacity: 0.1,
     },
     textBlock: {
-      marginTop: 30,
+      marginTop: 32,
       alignItems: 'center',
       paddingHorizontal: 20,
     },
@@ -223,6 +249,31 @@ const createStyles = (colors, fonts) =>
       lineHeight: 22,
       maxWidth: '90%',
       letterSpacing: 0.2,
+    },
+    featureCard: {
+      width: '90%',
+      marginTop: 28,
+      paddingVertical: 8,
+      paddingHorizontal: 16,
+      borderRadius: 16,
+      backgroundColor: colors.imageBackground || '#F8F8F8',
+    },
+    featureRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 12,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.lightGrey || '#E0E0E0',
+    },
+    featureRowLast: {
+      borderBottomWidth: 0,
+    },
+    featureText: {
+      flex: 1,
+      marginLeft: 12,
+      fontSize: responsiveFontSize(1.7),
+      fontFamily: fonts?.medium || 'Poppins-Medium',
+      color: colors.black,
     },
     footer: {
       height: height * 0.2,

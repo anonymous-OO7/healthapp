@@ -1,20 +1,18 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  Platform,
   Animated,
-  Dimensions,
   TouchableOpacity,
+  useWindowDimensions,
 } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { responsiveFontSize } from 'react-native-responsive-dimensions';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../assets/colors';
 
 // Screens
 import RecipieScreen from '../RecipieScreen/RecipieScreen';
-import Comingsoon from '../../components/molecules/Comingsoon';
 import WorkoutHomeScreen from '../WorkoutScreens/WorkoutHomeScreen';
 import CartScreen from '../CartScreen/CartScreen';
 import SettingsScreen from '../SettingsScreen/SettingsScreen';
@@ -26,12 +24,9 @@ import CartIcon from '../../assets/images/tabbar/newlogos/CartIcon';
 import SettingsIcon from '../../assets/images/tabbar/newlogos/SettingsIcon';
 
 const Tab = createBottomTabNavigator();
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const Theme = {
-  background: '#FAFAFA',
   white: '#FFFFFF',
-  textMain: '#1A1A1A',
   textSecondary: '#8E8E93',
   primary: Colors?.primary || '#7452D6',
   divider: '#EFEFEF',
@@ -45,45 +40,59 @@ const TAB_CONFIG = [
   { name: 'SettingsScreen', label: 'Settings', Icon: SettingsIcon },
 ];
 
-const TAB_COUNT = TAB_CONFIG.length;
-const TAB_WIDTH = SCREEN_WIDTH / TAB_COUNT;
-const INDICATOR_WIDTH = 64;
-const INDICATOR_HEIGHT = 34;
-const ICON_SIZE = 28;
+// ── Sizes (8pt grid) ──────────────────────────────────────────────────────────
+const ICON_SIZE = 24;
+const INDICATOR_WIDTH = 56;
+const INDICATOR_HEIGHT = 32;
+const LABEL_GAP = 4;
+const LABEL_SIZE = 11;
+const PADDING_TOP = 8;
+const MIN_PADDING_BOTTOM = 8;
 
 const CustomTabBar = ({ state, navigation }) => {
-  const slideAnim = useRef(
-    new Animated.Value(
-      state.index * TAB_WIDTH + (TAB_WIDTH - INDICATOR_WIDTH) / 2,
-    ),
-  ).current;
+  const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const [barWidth, setBarWidth] = useState(windowWidth);
+
+  const tabWidth = barWidth / state.routes.length;
+  const targetX = state.index * tabWidth + (tabWidth - INDICATOR_WIDTH) / 2;
+
+  const slideAnim = useRef(new Animated.Value(targetX)).current;
 
   useEffect(() => {
     Animated.spring(slideAnim, {
-      toValue: state.index * TAB_WIDTH + (TAB_WIDTH - INDICATOR_WIDTH) / 2,
+      toValue: targetX,
       useNativeDriver: true,
       damping: 18,
       stiffness: 220,
       mass: 0.8,
     }).start();
-  }, [state.index, slideAnim]);
+  }, [targetX, slideAnim]);
+
+  const paddingBottom = Math.max(insets.bottom, MIN_PADDING_BOTTOM);
 
   return (
     <View style={styles.tabBarContainer}>
-      <View style={styles.tabBar}>
+      <View
+        style={[styles.tabBar, { paddingBottom }]}
+        onLayout={e => setBarWidth(e.nativeEvent.layout.width)}
+      >
+        {/* Sliding pill sits exactly behind the active icon */}
         <Animated.View
+          pointerEvents="none"
           style={[
             styles.slidingIndicator,
-            {
-              transform: [{ translateX: slideAnim }],
-            },
+            { transform: [{ translateX: slideAnim }] },
           ]}
-        />
+        >
+          <View style={styles.indicatorTint} />
+        </Animated.View>
 
         {state.routes.map((route, index) => {
           const focused = state.index === index;
-          const currentTab = TAB_CONFIG[index];
-          const IconComponent = currentTab.Icon;
+          const tab =
+            TAB_CONFIG.find(t => t.name === route.name) || TAB_CONFIG[index];
+          const IconComponent = tab.Icon;
           const tintColor = focused ? Theme.primary : Theme.textSecondary;
 
           const onPress = () => {
@@ -92,17 +101,13 @@ const CustomTabBar = ({ state, navigation }) => {
               target: route.key,
               canPreventDefault: true,
             });
-
             if (!focused && !event.defaultPrevented) {
               navigation.navigate(route.name);
             }
           };
 
           const onLongPress = () => {
-            navigation.emit({
-              type: 'tabLongPress',
-              target: route.key,
-            });
+            navigation.emit({ type: 'tabLongPress', target: route.key });
           };
 
           return (
@@ -110,27 +115,29 @@ const CustomTabBar = ({ state, navigation }) => {
               key={route.key}
               onPress={onPress}
               onLongPress={onLongPress}
-              activeOpacity={0.8}
+              activeOpacity={0.7}
               style={styles.tabItem}
               accessibilityRole="button"
+              accessibilityLabel={tab.label}
               accessibilityState={focused ? { selected: true } : {}}
             >
-              <View style={styles.tabItemContent}>
+              <View style={styles.iconSlot}>
                 <IconComponent
-                  width={ICON_SIZE}
-                  height={ICON_SIZE}
-                  fill={tintColor}
+                  size={ICON_SIZE}
+                  color={tintColor}
+                  focused={focused}
                 />
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.tabLabel,
-                    focused ? styles.tabLabelActive : styles.tabLabelInactive,
-                  ]}
-                >
-                  {currentTab.label}
-                </Text>
               </View>
+              <Text
+                numberOfLines={1}
+                allowFontScaling={false}
+                style={[
+                  styles.tabLabel,
+                  focused ? styles.tabLabelActive : styles.tabLabelInactive,
+                ]}
+              >
+                {tab.label}
+              </Text>
             </TouchableOpacity>
           );
         })}
@@ -143,9 +150,7 @@ const DashBoard = props => {
   return (
     <Tab.Navigator
       tabBar={tabProps => <CustomTabBar {...tabProps} />}
-      screenOptions={{
-        headerShown: false,
-      }}
+      screenOptions={{ headerShown: false }}
     >
       <Tab.Screen
         name="Home"
@@ -153,19 +158,16 @@ const DashBoard = props => {
           <WorkoutHomeScreen {...screenProps} props={props} />
         )}
       />
-
       <Tab.Screen
         name="Cook"
         children={screenProps => (
           <RecipieScreen {...screenProps} props={props} />
         )}
       />
-
       <Tab.Screen
         name="CartScreen"
         children={screenProps => <CartScreen {...screenProps} props={props} />}
       />
-
       <Tab.Screen
         name="SettingsScreen"
         children={screenProps => (
@@ -182,70 +184,64 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'transparent',
   },
 
   tabBar: {
     flexDirection: 'row',
     backgroundColor: Theme.white,
-    borderTopWidth: 1,
+    paddingTop: PADDING_TOP,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: Theme.divider,
-    height: Platform.OS === 'ios' ? 88 : 66,
-    paddingTop: 6,
-    paddingBottom: Platform.OS === 'ios' ? 20 : 8,
     shadowColor: Theme.shadow,
-    shadowOffset: {
-      width: 0,
-      height: -4,
-    },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 12,
-    position: 'relative',
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 10,
   },
 
   slidingIndicator: {
     position: 'absolute',
-    top: 6,
+    top: PADDING_TOP,
     left: 0,
     width: INDICATOR_WIDTH,
     height: INDICATOR_HEIGHT,
-    borderRadius: 16,
-    backgroundColor: 'rgba(116, 82, 214, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(116, 82, 214, 0.18)',
+    borderRadius: INDICATOR_HEIGHT / 2,
+    overflow: 'hidden',
+  },
+  // Tint follows Theme.primary automatically
+  indicatorTint: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: Theme.primary,
+    opacity: 0.12,
   },
 
   tabItem: {
     flex: 1,
     alignItems: 'center',
-    justifyContent: 'center',
   },
 
-  tabItemContent: {
+  // Same box as the indicator → icon is always perfectly centred in the pill
+  iconSlot: {
+    width: INDICATOR_WIDTH,
+    height: INDICATOR_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
-    minWidth: 60,
-    paddingTop: 2,
   },
 
   tabLabel: {
-    fontSize: responsiveFontSize(1.3),
+    marginTop: LABEL_GAP,
+    fontSize: LABEL_SIZE,
+    lineHeight: LABEL_SIZE + 5,
     textAlign: 'center',
     includeFontPadding: false,
-    marginTop: 8,
   },
-
   tabLabelActive: {
     color: Theme.primary,
     fontFamily: 'Poppins-Medium',
-    fontWeight: '500',
   },
-
   tabLabelInactive: {
     color: Theme.textSecondary,
-    fontFamily: 'Poppins-Medium',
-    fontWeight: '500',
+    fontFamily: 'Poppins-Regular',
   },
 });
 

@@ -1,23 +1,44 @@
 import React from 'react';
-import Svg, { Path, Circle } from 'react-native-svg';
-import {
-  responsiveHeight,
-  responsiveWidth,
-} from 'react-native-responsive-dimensions';
+import Svg, { Path } from 'react-native-svg';
 
-const CartIcon = props => {
+// Shopping bag – used for the "Shop" tab
+const BAG = 'M5.5 8h13l-.85 11.1a2 2 0 0 1-2 1.9h-7.3a2 2 0 0 1-2-1.9z';
+const HANDLE = 'M9 8V6.5a3 3 0 0 1 6 0V8';
+const HANDLE_ON_FILL = 'M9.5 11.5v.5M14.5 11.5v.5';
+
+const CartIcon = ({
+  size = 24,
+  color,
+  fill,
+  focused = false,
+  strokeWidth = 1.8,
+  holeColor = '#FFFFFF',
+  ...props
+}) => {
+  const c = color || fill || '#8E8E93';
   return (
-    <Svg
-      xmlns="http://www.w3.org/2000/Svg"
-      width={responsiveWidth(7)}
-      height={responsiveHeight(7)}
-      viewBox="0 0 24 24"
-      {...props}
-      fill={props.fill}
-    >
-      <Path d="M22.713,4.077A2.993,2.993,0,0,0,20.41,3H4.242L4.2,2.649A3,3,0,0,0,1.222,0H1A1,1,0,0,0,1,2h.222a1,1,0,0,1,.993.883l1.376,11.7A5,5,0,0,0,8.557,19H19a1,1,0,0,0,0-2H8.557a3,3,0,0,1-2.82-2h11.92a5,5,0,0,0,4.921-4.113l.785-4.354A2.994,2.994,0,0,0,22.713,4.077Z" />
-      <Circle cx="7" cy="22" r="2" />
-      <Circle cx="17" cy="22" r="2" />
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...props}>
+      <Path
+        d={BAG}
+        fill={focused ? c : 'none'}
+        stroke={c}
+        strokeWidth={strokeWidth}
+        strokeLinejoin="round"
+      />
+      <Path
+        d={HANDLE}
+        stroke={c}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+      />
+      {focused && (
+        <Path
+          d={HANDLE_ON_FILL}
+          stroke={holeColor}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+        />
+      )}
     </Svg>
   );
 };

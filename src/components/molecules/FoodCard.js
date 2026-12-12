@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo, useMemo } from 'react';
 import {
   StyleSheet,
   View,
@@ -8,6 +8,7 @@ import {
   Dimensions,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import Feather from 'react-native-vector-icons/Feather';
 import { useTheme } from '../../themes';
 
 // Local Imports
@@ -24,39 +25,35 @@ const HORIZONTAL_PADDING_SPACE = 40;
 const GAP_BETWEEN_CARDS = 15;
 const CARD_WIDTH = (width - HORIZONTAL_PADDING_SPACE - GAP_BETWEEN_CARDS) / 2;
 
-const FoodCard = ({ food, onPress }) => {
+// Lookup once instead of `categories.find` on every card render
+const CATEGORY_DISPLAY = categories.reduce((acc, c) => {
+  acc[c.category] = c.display;
+  return acc;
+}, {});
+
+const FoodCard = ({ food, onPress, locked = false }) => {
   const { t, i18n } = useTranslation();
   const { colors, fonts } = useTheme();
-  const styles = createStyles(colors, fonts);
-  const i18nLanguage = i18n.language;
+  // Styles are built once per theme, not on every render
+  const styles = useMemo(() => createStyles(colors, fonts), [colors, fonts]);
+  const lang = i18n.language;
 
-  const localizedTitle =
-    food.content[i18nLanguage]?.title || food.content.en.title;
-  const deliveryTime = food.meta.totalTimeString || '30 min';
-  const rating = food.meta.rating;
-  const isVeg = food.meta.isVeg;
-  const thumbnailUrl = food.meta.thumbnail || food.meta.images[0];
-  const difficulty = food.meta.difficulty;
+  const { meta, content } = food;
+  const localizedTitle = content[lang]?.title || content.en.title;
+  const deliveryTime = meta.totalTimeString || '30 min';
+  const thumbnailUrl = meta.thumbnail || meta.images?.[0];
 
-  const getLocalizedPrimaryCategoryName = () => {
-    const primaryCategorySlug = food.meta.categoryIds?.[0];
-    if (!primaryCategorySlug) return '';
-
-    const translationKey = `categories.items.${primaryCategorySlug}.name`;
-    const translated = t(translationKey, { defaultValue: '' });
-
-    const categoryObject = categories.find(
-      c => c.category === primaryCategorySlug,
+  const categoryName = useMemo(() => {
+    const slug = meta.categoryIds?.[0];
+    if (!slug) return '';
+    const key = `categories.items.${slug}.name`;
+    const translated = t(key, { defaultValue: '' });
+    if (translated && translated !== key) return translated;
+    return (
+      CATEGORY_DISPLAY[slug] || slug.charAt(0).toUpperCase() + slug.slice(1)
     );
-    const fallbackName = categoryObject
-      ? categoryObject.display
-      : primaryCategorySlug.charAt(0).toUpperCase() +
-        primaryCategorySlug.slice(1);
-
-    return translated && translated !== translationKey
-      ? translated
-      : fallbackName;
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [meta.categoryIds, t, lang]);
 
   return (
     <TouchableHighlight
@@ -72,6 +69,7 @@ const FoodCard = ({ food, onPress }) => {
             source={{ uri: thumbnailUrl }}
             style={styles.cardImage}
             resizeMode="cover"
+            fadeDuration={150}
           />
 
           {/* Rating Badge */}
@@ -84,36 +82,44 @@ const FoodCard = ({ food, onPress }) => {
                 { tintColor: colors.warning || '#FFC107' },
               ]}
             />
-            <Text style={styles.ratingBadgeText}>{rating}</Text>
+            <Text style={styles.ratingBadgeText}>{meta.rating}</Text>
           </View>
 
           {/* Difficulty Badge */}
           <View style={styles.difficultyBadge}>
             <Text style={styles.difficultyBadgeText}>
-              {t(`difficulty.${difficulty}`)}
+              {t(`difficulty.${meta.difficulty}`)}
             </Text>
           </View>
+
+          {/* Rewarded lock */}
+          {locked && (
+            <>
+              <View style={styles.lockScrim} />
+              <View style={styles.lockPill}>
+                <Feather name="lock" size={11} color="#FFFFFF" />
+                <Text style={styles.lockPillText}>
+                  {t('rewarded.unlock', { defaultValue: 'Unlock' })}
+                </Text>
+              </View>
+            </>
+          )}
         </View>
 
         {/* Content Section */}
         <View style={styles.cardContent}>
-          {/* Title */}
           <Text style={styles.cardTitle} numberOfLines={1}>
             {localizedTitle}
           </Text>
-
-          {/* Category/Subtitle */}
           <Text style={styles.cardSubTitle} numberOfLines={1}>
-            {getLocalizedPrimaryCategoryName()}
+            {categoryName}
           </Text>
 
           {/* Footer - Veg/Non-Veg & Time */}
           <View style={styles.cardFooter}>
             <View style={styles.metaRow}>
-              <VegNon isVeg={isVeg} size={14} />
-
+              <VegNon isVeg={meta.isVeg} size={14} />
               <View style={styles.verticalDivider} />
-
               <Text style={styles.timeText}>{deliveryTime}</Text>
             </View>
           </View>
@@ -144,6 +150,7 @@ const createStyles = (colors, fonts) =>
       height: 115,
       width: '100%',
       position: 'relative',
+      backgroundColor: '#F1F1F1',
     },
     cardImage: {
       width: '100%',
@@ -198,6 +205,29 @@ const createStyles = (colors, fonts) =>
       letterSpacing: 0.3,
     },
 
+    // --- Lock ---
+    lockScrim: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: 'rgba(0,0,0,0.25)',
+    },
+    lockPill: {
+      position: 'absolute',
+      bottom: 8,
+      left: 8,
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: 'rgba(0,0,0,0.65)',
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 10,
+    },
+    lockPillText: {
+      color: '#FFFFFF',
+      fontSize: responsiveFontSize(1.2),
+      fontFamily: fonts?.medium || 'Poppins-Medium',
+      marginLeft: 4,
+    },
+
     // --- Content ---
     cardContent: {
       padding: 10,
@@ -243,4 +273,5 @@ const createStyles = (colors, fonts) =>
     },
   });
 
-export default FoodCard;
+// Only re-render when the recipe, its lock state or the handler changes
+export default memo(FoodCard);
