@@ -1,148 +1,268 @@
 // screens/Report/ReportScreen.js
-import React, { useContext } from 'react';
-import {
-  View,
-  Text,
-  SafeAreaView,
-  ScrollView,
-  StyleSheet,
-  Pressable,
-} from 'react-native';
+import React, { useContext, useMemo } from 'react';
+import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import FontAwesome5 from 'react-native-vector-icons/FontAwesome5';
 import Feather from 'react-native-vector-icons/Feather';
+import { BannerAdSize } from 'react-native-google-mobile-ads';
+
 import { FitnessItems } from '../../context/Context';
+import { BannerAdComponent } from '../../components/molecules/ads';
+import { getBannerUnitId } from '../../utils/adUnits';
+
+const PRIMARY = '#0066FF';
+const DAY_NAMES = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+// BMI scale shown on the bar (15 → 40)
+const BMI_MIN = 15;
+const BMI_MAX = 40;
+const BMI_BANDS = [
+  { upTo: 18.5, label: 'Underweight', color: '#4FC3F7' },
+  { upTo: 25, label: 'Healthy weight', color: '#4CAF50' },
+  { upTo: 30, label: 'Overweight', color: '#FFB300' },
+  { upTo: BMI_MAX, label: 'Obese', color: '#E53935' },
+];
+
+const getBmiBand = bmi =>
+  BMI_BANDS.find(b => bmi < b.upTo) || BMI_BANDS[BMI_BANDS.length - 1];
+
+const toNumber = v => {
+  const n = parseFloat(v);
+  return Number.isFinite(n) ? n : 0;
+};
+
+const buildWeek = () => {
+  const today = new Date();
+  const day = today.getDay();
+  const monday = new Date(today);
+  monday.setDate(today.getDate() - (day === 0 ? 6 : day - 1));
+  return DAY_NAMES.map((name, i) => {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    const isToday = d.toDateString() === today.toDateString();
+    return {
+      name,
+      date: d.getDate(),
+      isToday,
+      isFuture: d > today && !isToday,
+    };
+  });
+};
+
+const StatCard = ({ icon, value, label, tint }) => (
+  <View style={styles.statCard}>
+    <View style={[styles.statIcon, { backgroundColor: tint }]}>{icon}</View>
+    <Text style={styles.statValue} numberOfLines={1}>
+      {value}
+    </Text>
+    <Text style={styles.statLabel}>{label}</Text>
+  </View>
+);
 
 const ReportScreen = () => {
-  const { workout, calories, minutes, weight, BMI } = useContext(FitnessItems);
+  const {
+    workout,
+    calories,
+    minutes,
+    weight,
+    BMI,
+    currentStreak,
+    weeklyGoal,
+    workoutsCompletedThisWeek,
+  } = useContext(FitnessItems);
 
-  const statsData = [
-    {
-      icon: <FontAwesome5 name="medal" size={30} color="#0066FF" />,
-      value: workout,
-      label: 'Workout',
-    },
-    {
-      icon: <FontAwesome5 name="fire-alt" size={30} color="#0066FF" />,
-      value: calories,
-      label: 'Kcal',
-    },
-    {
-      icon: <Feather name="clock" size={30} color="#0066FF" />,
-      value: minutes,
-      label: 'Minute',
-    },
-  ];
+  const week = useMemo(buildWeek, []);
+  const bmi = toNumber(BMI);
+  const band = getBmiBand(bmi);
+  const bmiPosition =
+    ((Math.min(Math.max(bmi, BMI_MIN), BMI_MAX) - BMI_MIN) /
+      (BMI_MAX - BMI_MIN)) *
+    100;
 
-  const daysOfWeek = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-  const calendarDays = [22, 23, 24, 25, 26, 27, 28]; // Placeholder days
+  const goal = toNumber(weeklyGoal);
+  const doneThisWeek = toNumber(workoutsCompletedThisWeek);
+  const goalProgress = goal > 0 ? Math.min(doneThisWeek / goal, 1) : 0;
 
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView showsVerticalScrollIndicator={false}>
-        <Text style={styles.header}>REPORT</Text>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scroll}
+      >
+        <Text style={styles.header}>Report</Text>
+        <Text style={styles.subHeader}>Your progress at a glance</Text>
 
-        {/* Top Stats */}
-        <View style={styles.statsContainer}>
-          {statsData.map((item, index) => (
-            <View key={index} style={styles.statItem}>
-              {item.icon}
-              <Text style={styles.statValue}>{item.value}</Text>
-              <Text style={styles.statLabel}>{item.label}</Text>
-            </View>
-          ))}
+        {/* ── Totals ── */}
+        <View style={styles.statsRow}>
+          <StatCard
+            icon={<FontAwesome5 name="medal" size={18} color={PRIMARY} />}
+            tint="#E3F2FD"
+            value={toNumber(workout)}
+            label="Workouts"
+          />
+          <StatCard
+            icon={<FontAwesome5 name="fire-alt" size={18} color="#FF9800" />}
+            tint="#FFF3E0"
+            value={Math.round(toNumber(calories))}
+            label="Kcal"
+          />
+          <StatCard
+            icon={<Feather name="clock" size={18} color="#4CAF50" />}
+            tint="#E8F5E9"
+            value={Math.round(toNumber(minutes))}
+            label="Minutes"
+          />
         </View>
 
-        {/* History Section */}
-        <View style={styles.historySection}>
-          <Text style={styles.subHeader}>History</Text>
-          <Text style={styles.historySubText}>All records</Text>
+        {/* ── This week ── */}
+        <View style={styles.card}>
+          <View style={styles.rowBetween}>
+            <Text style={styles.cardTitle}>This week</Text>
+            {goal > 0 && (
+              <Text style={styles.cardHint}>
+                {doneThisWeek}/{goal} workouts
+              </Text>
+            )}
+          </View>
 
-          <View style={styles.calendarContainer}>
-            {daysOfWeek.map((day, index) => (
-              <View key={index} style={styles.calendarDay}>
-                <Text style={styles.calendarTextDay}>{day}</Text>
-                {index === 1 ? (
-                  <View style={styles.calendarTextNumSelected}>
-                    <Text style={{ color: 'white' }}>
-                      {calendarDays[index]}
-                    </Text>
-                  </View>
-                ) : (
-                  <Text style={styles.calendarTextNum}>
-                    {calendarDays[index]}
+          {goal > 0 && (
+            <View style={styles.progressTrack}>
+              <View
+                style={[
+                  styles.progressFill,
+                  { width: `${goalProgress * 100}%` },
+                ]}
+              />
+            </View>
+          )}
+
+          <View style={styles.weekRow}>
+            {week.map((d, i) => (
+              <View key={i} style={styles.dayItem}>
+                <Text style={styles.dayName}>{d.name}</Text>
+                <View style={[styles.dayCircle, d.isToday && styles.dayToday]}>
+                  <Text
+                    style={[
+                      styles.dayNum,
+                      d.isFuture && styles.dayFuture,
+                      d.isToday && styles.dayTodayText,
+                    ]}
+                  >
+                    {d.date}
                   </Text>
-                )}
+                </View>
               </View>
             ))}
           </View>
 
-          {/* Day Streak & Personal Best (Fake for now) */}
-          <View style={styles.streakContainer}>
-            <View style={styles.streakItem}>
-              <FontAwesome5 name="fire-alt" size={20} color="#0066FF" />
-              <Text style={styles.streakValue}>0</Text>
-              <Text style={styles.streakLabel}>Day Streak</Text>
+          <View style={styles.streakRow}>
+            <View style={styles.streakIcon}>
+              <FontAwesome5 name="fire-alt" size={18} color="#FF6B35" />
             </View>
-            <View style={styles.streakItem}>
-              <Text style={styles.streakValue}>1 day</Text>
-              <Text style={styles.streakLabel}>Personal Best</Text>
+            <View style={styles.flex}>
+              <Text style={styles.streakValue}>
+                {toNumber(currentStreak)} day streak
+              </Text>
+              <Text style={styles.cardHint}>
+                {toNumber(currentStreak) > 0
+                  ? 'Keep it going – work out today!'
+                  : 'Complete a workout to start your streak.'}
+              </Text>
             </View>
           </View>
         </View>
 
-        {/* Weight Log Section */}
-        <View style={styles.weightSection}>
-          <View style={styles.weightHeader}>
-            <Text style={styles.subHeaderWeight}>Weight</Text>
-            <Pressable style={styles.logButton}>
-              <Text style={styles.logButtonText}>Log</Text>
+        {/* ── Weight ── */}
+        <View style={styles.card}>
+          <View style={styles.rowBetween}>
+            <Text style={styles.cardTitle}>Weight</Text>
+            <Pressable style={styles.pillButton} hitSlop={6}>
+              <Feather name="plus" size={14} color="#FFFFFF" />
+              <Text style={styles.pillButtonText}>Log</Text>
             </Pressable>
           </View>
-
-          <View style={styles.weightChart}>
-            <Text style={styles.weightLogText}>Current</Text>
-            <Text style={styles.currentWeight}>{weight} kg</Text>
-            {/* Simulation of chart and x-axis labels */}
-            <View style={styles.chartYAxis}>
-              <Text>79.2</Text>
-              <Text>79</Text>
-              <Text>78.8</Text>
-              <Text>78.6</Text>
-              <Text>78.4</Text>
-            </View>
-            <View style={styles.chartXAxis}>
-              <Text>05</Text>
-              <Text>06</Text>
-              <Text>07</Text>
-              <Text>08</Text>
-              <Text>09</Text>
-            </View>
-            {/* Chart Point */}
-            <View style={styles.weightPoint} />
+          <View style={styles.weightRow}>
+            <Text style={styles.bigValue}>
+              {toNumber(weight) > 0 ? toNumber(weight) : '--'}
+            </Text>
+            <Text style={styles.bigUnit}>kg</Text>
           </View>
-        </View>
-
-        {/* BMI Section */}
-        <View style={styles.bmiSection}>
-          <View style={styles.bmiHeader}>
-            <Text style={styles.subHeaderBMI}>BMI</Text>
-            <Pressable style={styles.logButton}>
-              <Text style={styles.logButtonText}>Edit</Text>
-            </Pressable>
-          </View>
-
-          <Text style={styles.currentBMI}>{BMI}</Text>
-          <Text style={styles.currentBMIStatus}>
-            <View style={styles.bmiStatusDot} /> Healthy weight
+          <Text style={styles.cardHint}>
+            Log your weight after workouts to see your trend here.
           </Text>
-          {/* Simulated BMI slider */}
-          <View style={styles.bmiSliderContainer}>
-            {/* ... slider implementation ... */}
-          </View>
         </View>
 
-        {/* Advertisement simulation */}
-        <View style={styles.adSimulation} />
+        {/* ── BMI ── */}
+        <View style={styles.card}>
+          <View style={styles.rowBetween}>
+            <Text style={styles.cardTitle}>BMI</Text>
+            <Pressable style={styles.pillButton} hitSlop={6}>
+              <Feather name="edit-2" size={12} color="#FFFFFF" />
+              <Text style={styles.pillButtonText}>Edit</Text>
+            </Pressable>
+          </View>
+
+          {bmi > 0 ? (
+            <>
+              <View style={styles.bmiValueRow}>
+                <Text style={styles.bigValue}>{bmi.toFixed(1)}</Text>
+                <View
+                  style={[styles.bmiBadge, { backgroundColor: band.color }]}
+                >
+                  <Text style={styles.bmiBadgeText}>{band.label}</Text>
+                </View>
+              </View>
+
+              <View style={styles.bmiBar}>
+                {BMI_BANDS.map((b, i) => {
+                  const from = i === 0 ? BMI_MIN : BMI_BANDS[i - 1].upTo;
+                  return (
+                    <View
+                      key={b.label}
+                      style={[
+                        styles.bmiSegment,
+                        { flex: b.upTo - from, backgroundColor: b.color },
+                      ]}
+                    />
+                  );
+                })}
+                <View style={[styles.bmiMarker, { left: `${bmiPosition}%` }]} />
+              </View>
+              <View style={styles.bmiScale}>
+                {[BMI_MIN, 18.5, 25, 30, BMI_MAX].map((v, i, arr) => {
+                  const pct = ((v - BMI_MIN) / (BMI_MAX - BMI_MIN)) * 100;
+                  const edge =
+                    i === 0
+                      ? styles.scaleFirst
+                      : i === arr.length - 1
+                      ? styles.scaleLast
+                      : null;
+                  return (
+                    <Text
+                      key={v}
+                      style={[styles.bmiScaleText, { left: `${pct}%` }, edge]}
+                    >
+                      {v}
+                    </Text>
+                  );
+                })}
+              </View>
+            </>
+          ) : (
+            <Text style={[styles.cardHint, styles.mt8]}>
+              Add your height and weight to calculate your BMI.
+            </Text>
+          )}
+        </View>
+
+        {/* ── Ad ── */}
+        <View style={styles.adWrap}>
+          <BannerAdComponent
+            size={BannerAdSize.MEDIUM_RECTANGLE}
+            unitId={getBannerUnitId('workouts', 0)}
+            containerStyle={styles.adInner}
+          />
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -151,157 +271,231 @@ const ReportScreen = () => {
 export default ReportScreen;
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f5f5' },
+  flex: { flex: 1 },
+  mt8: { marginTop: 8 },
+  container: { flex: 1, backgroundColor: '#F4F6FA' },
+  scroll: { paddingHorizontal: 20, paddingBottom: 110 },
+
   header: {
     fontSize: 28,
-    fontWeight: 'bold',
-    marginVertical: 20,
-    textAlign: 'center',
+    fontWeight: '800',
+    color: '#1A1A1A',
+    marginTop: 12,
   },
-  statsContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    marginHorizontal: 15,
-    marginBottom: 20,
-  },
-  statItem: {
-    alignItems: 'center',
-    backgroundColor: 'white',
-    padding: 15,
-    borderRadius: 10,
-    width: '30%',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3,
-    elevation: 3,
-  },
-  statValue: { fontSize: 18, fontWeight: 'bold', marginTop: 10 },
-  statLabel: { fontSize: 12, color: 'gray', marginTop: 4 },
-  subHeader: { fontSize: 20, fontWeight: 'bold' },
-  historySection: { marginHorizontal: 20, marginBottom: 20 },
-  historySubText: {
+  subHeader: {
     fontSize: 14,
-    color: '#0066FF',
-    textAlign: 'right',
-    marginTop: -20,
+    color: '#8E8E93',
+    marginTop: 2,
+    marginBottom: 18,
   },
-  calendarContainer: {
+
+  // Stats
+  statsRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginVertical: 20,
-    padding: 10,
-    backgroundColor: 'white',
-    borderRadius: 10,
+    marginBottom: 14,
   },
-  calendarDay: { alignItems: 'center' },
-  calendarTextDay: {
+  statCard: {
+    width: '31.5%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    paddingVertical: 16,
+    alignItems: 'center',
+  },
+  statIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  statValue: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#1A1A1A',
+  },
+  statLabel: {
     fontSize: 12,
-    color: 'gray',
-    textTransform: 'uppercase',
-    marginBottom: 5,
+    color: '#8E8E93',
+    marginTop: 2,
   },
-  calendarTextNum: { fontSize: 14, color: 'black' },
-  calendarTextNumSelected: {
-    backgroundColor: '#0066FF',
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+
+  // Cards
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 18,
+    marginBottom: 14,
+  },
+  rowBetween: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  cardTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1A1A1A',
+  },
+  cardHint: {
+    fontSize: 13,
+    color: '#8E8E93',
+    marginTop: 2,
+  },
+  progressTrack: {
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#EEF2F8',
+    marginTop: 12,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: PRIMARY,
+  },
+
+  // Week
+  weekRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 16,
+  },
+  dayItem: { alignItems: 'center' },
+  dayName: {
+    fontSize: 12,
+    color: '#8E8E93',
+    marginBottom: 6,
+  },
+  dayCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  streakContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    padding: 10,
-    backgroundColor: 'white',
-    borderRadius: 10,
-  },
-  streakItem: { alignItems: 'center', width: '45%' },
-  streakValue: { fontSize: 16, fontWeight: 'bold', color: 'black' },
-  streakLabel: { fontSize: 12, color: 'gray', marginTop: 4 },
-  weightSection: { marginHorizontal: 20, marginBottom: 20 },
-  weightHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  subHeaderWeight: { fontSize: 20, fontWeight: 'bold' },
-  logButton: {
-    backgroundColor: '#0066FF',
-    paddingVertical: 5,
-    paddingHorizontal: 15,
-    borderRadius: 15,
-  },
-  logButtonText: { color: 'white', fontSize: 12, fontWeight: 'bold' },
-  weightChart: {
-    marginTop: 15,
-    backgroundColor: 'white',
-    padding: 20,
-    borderRadius: 10,
-    position: 'relative',
-  },
-  weightLogText: { fontSize: 14, color: 'gray' },
-  currentWeight: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: 'black',
-    marginBottom: 15,
-  },
-  chartYAxis: {
-    alignSelf: 'flex-start',
-    marginLeft: 10,
-    position: 'absolute',
-    top: 50,
-  },
-  chartXAxis: { alignSelf: 'flex-end', marginRight: 10 },
-  weightPoint: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: '#0066FF',
-    borderWith: 2,
-    borderColor: '#eee',
-    position: 'absolute',
-    top: 60,
-    right: 30,
-  },
-  bmiSection: { marginHorizontal: 20, marginBottom: 20 },
-  bmiHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  subHeaderBMI: { fontSize: 20, fontWeight: 'bold' },
-  currentBMI: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: 'black',
-    marginTop: 15,
-  },
-  currentBMIStatus: {
+  dayToday: { backgroundColor: PRIMARY },
+  dayNum: {
     fontSize: 14,
-    color: 'gray',
+    fontWeight: '600',
+    color: '#1A1A1A',
+  },
+  dayFuture: { color: '#C4C4C4' },
+  dayTodayText: { color: '#FFFFFF' },
+  streakRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    marginTop: 16,
+    paddingTop: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#E6E6E6',
   },
-  bmiStatusDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: 'cyan',
-    marginRight: 5,
+  streakIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#FFF0EA',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
   },
-  bmiSliderContainer: {
-    marginVertical: 15,
-    height: 10,
-    backgroundColor: '#eee',
-    borderRadius: 5,
+  streakValue: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#1A1A1A',
   },
-  adSimulation: {
-    height: 50,
-    backgroundColor: '#eee',
-    margin: 20,
+
+  // Weight / BMI
+  pillButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: PRIMARY,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+  },
+  pillButtonText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+    marginLeft: 4,
+  },
+  weightRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    marginTop: 10,
+  },
+  bigValue: {
+    fontSize: 32,
+    fontWeight: '800',
+    color: '#1A1A1A',
+  },
+  bigUnit: {
+    fontSize: 16,
+    color: '#8E8E93',
+    marginLeft: 6,
+    marginBottom: 6,
+  },
+  bmiValueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  bmiBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderRadius: 10,
-  }, // Simulated ad
+    marginLeft: 12,
+  },
+  bmiBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  bmiBar: {
+    flexDirection: 'row',
+    height: 10,
+    borderRadius: 5,
+    overflow: 'visible',
+    marginTop: 16,
+  },
+  bmiSegment: {
+    height: 10,
+  },
+  bmiMarker: {
+    position: 'absolute',
+    top: -5,
+    width: 6,
+    height: 20,
+    marginLeft: -3,
+    borderRadius: 3,
+    backgroundColor: '#1A1A1A',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  bmiScale: {
+    height: 16,
+    marginTop: 6,
+  },
+  bmiScaleText: {
+    position: 'absolute',
+    width: 32,
+    marginLeft: -16,
+    textAlign: 'center',
+    fontSize: 11,
+    color: '#8E8E93',
+  },
+  scaleFirst: { marginLeft: 0, textAlign: 'left' },
+  scaleLast: { marginLeft: -32, textAlign: 'right' },
+
+  adWrap: {
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  adInner: {
+    backgroundColor: 'transparent',
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
 });

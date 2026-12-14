@@ -1,33 +1,71 @@
-import React, { useContext, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   StyleSheet,
   Text,
   View,
-  SafeAreaView,
   Pressable,
-  ImageBackground,
-  Platform,
   StatusBar,
   TextInput,
+  ScrollView,
+  Share,
+  Alert,
+  BackHandler,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import Feather from 'react-native-vector-icons/Feather';
 
 import { FitnessItems } from '../../context/Context';
+import challenges from '../../assets/data/challenges';
+import bodyTypes from '../../assets/data/bodyTypes';
+import RewardedUnlockModal from '../../components/molecules/ads/RewardedUnlockModal';
+import { useRewardedUnlock } from '../../common/hooks/useRewardedUnlock';
+import { requiresRewardedUnlock } from '../../utils/adUnits';
+import CoachAudio from '../../services/coach/CoachAudio';
+import { CoachLines } from '../../services/coach/coachScript';
 
-const ConfettiPiece = ({ color, left, top, rotate }) => (
-  <View
-    style={[
-      styles.confetti,
-      { backgroundColor: color, left, top, transform: [{ rotate }] },
-    ]}
-  />
-);
+const PRIMARY = '#0066FF';
+
+const FEELINGS = [
+  { key: 'too_hard', emoji: '😫', label: 'Too hard' },
+  { key: 'just_right', emoji: '😀', label: 'Just right' },
+  { key: 'too_easy', emoji: '😌', label: 'Too easy' },
+];
+
+const CONFETTI_COLORS = [
+  '#FF4081',
+  '#FFEB3B',
+  '#FF9800',
+  '#4CAF50',
+  '#00E5FF',
+  '#E040FB',
+];
+
+// Advanced items that the bonus reward unlocks
+const ADVANCED_IDS = [...challenges, ...bodyTypes]
+  .filter(requiresRewardedUnlock)
+  .map(item => item.id);
+
+const formatTime = mins => {
+  const totalSeconds = Math.round((mins || 0) * 60);
+  const m = Math.floor(totalSeconds / 60)
+    .toString()
+    .padStart(2, '0');
+  const s = (totalSeconds % 60).toString().padStart(2, '0');
+  return `${m}:${s}`;
+};
 
 const WorkoutCompleteScreen = () => {
   const route = useRoute();
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
 
   const { workoutId, workoutName, isChallenge, durationDays, currentDay } =
     route.params;
@@ -38,242 +76,349 @@ const WorkoutCompleteScreen = () => {
     completed,
     completeWorkout,
     completeChallengeDay,
+    weight: savedWeight,
   } = useContext(FitnessItems);
 
   const [feeling, setFeeling] = useState('just_right');
-  const [weight, setWeight] = useState('78.9');
+  const [weight, setWeight] = useState(savedWeight ? String(savedWeight) : '');
   const [unit, setUnit] = useState('KG');
+  const [saving, setSaving] = useState(false);
+  const [showOffer, setShowOffer] = useState(false);
+  const [rewardLoading, setRewardLoading] = useState(false);
+  const savedRef = useRef(false);
 
-  const handleNext = async () => {
-    const workoutData = {
+  const { isUnlocked, unlock, showRewardedAd } = useRewardedUnlock();
+  const hasLockedContent = ADVANCED_IDS.some(id => !isUnlocked(id));
+
+  const exerciseCount = completed.length;
+  const calories = sessionCalories || 0;
+
+  // Random confetti once, not on every render
+  const confetti = useMemo(
+    () =>
+      Array.from({ length: 26 }, (_, i) => ({
+        id: i,
+        color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+        left: `${Math.random() * 100}%`,
+        top: `${Math.random() * 70}%`,
+        rotate: `${Math.random() * 360}deg`,
+      })),
+    [],
+  );
+
+  // ── Celebrate: chime, vibration, coach, music fade-out ───────────────
+  useEffect(() => {
+    CoachAudio.endSession({ fade: true });
+    CoachAudio.finishChime();
+    CoachAudio.vibrate('complete');
+    CoachAudio.say(CoachLines.complete(exerciseCount, calories), {
+      interrupt: true,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── Save progress once ───────────────────────────────────────────────
+  const saveWorkout = async () => {
+    if (savedRef.current) return;
+    savedRef.current = true;
+    const weightValue = parseFloat(String(weight).replace(',', '.'));
+    await completeWorkout({
       name: workoutName,
       bodyType: workoutId,
-      duration: Math.ceil(sessionMinutes),
-      calories: Math.ceil(sessionCalories),
-      exerciseCount: completed.length,
+      duration: Math.ceil(sessionMinutes || 0),
+      calories: Math.ceil(calories),
+      exerciseCount,
       exercises: completed,
-    };
-
-    await completeWorkout(workoutData);
-
+      feeling,
+      weight: Number.isFinite(weightValue) ? weightValue : null,
+      weightUnit: unit,
+    });
     if (isChallenge) {
       await completeChallengeDay(workoutId, currentDay, durationDays);
     }
+  };
 
+  const goHome = () => {
+    CoachAudio.stopVoice();
     navigation.navigate('DashBoard');
   };
 
-  const formatTime = mins => {
-    const totalSeconds = Math.round(mins * 60);
-    const m = Math.floor(totalSeconds / 60)
-      .toString()
-      .padStart(2, '0');
-    const s = (totalSeconds % 60).toString().padStart(2, '0');
-    return `${m}:${s}`;
+  const handleFinish = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await saveWorkout();
+    } finally {
+      setSaving(false);
+    }
+    // Opt-in bonus (AdMob policy: rewarded ads must be the user's choice)
+    if (hasLockedContent) setShowOffer(true);
+    else goHome();
   };
 
-  const colors = [
-    '#FF4081',
-    '#FFEB3B',
-    '#FF9800',
-    '#4CAF50',
-    '#00BCD4',
-    '#9C27B0',
-  ];
-  const confetti = Array.from({ length: 30 }).map((_, i) => ({
-    id: i,
-    color: colors[i % colors.length],
-    left: `${Math.random() * 100}%`,
-    top: `${Math.random() * 40}%`,
-    rotate: `${Math.random() * 360}deg`,
-  }));
+  // Android back = finish (never lose a completed workout)
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      handleFinish();
+      return true;
+    });
+    return () => sub.remove();
+  });
+
+  const handleWatchReward = async () => {
+    setShowOffer(false);
+    setRewardLoading(true);
+    const result = await showRewardedAd('workoutComplete', {
+      onLoaded: () => setRewardLoading(false),
+    });
+    setRewardLoading(false);
+
+    if (result === 'earned') {
+      for (const id of ADVANCED_IDS) {
+        // eslint-disable-next-line no-await-in-loop
+        await unlock(id);
+      }
+      Alert.alert(
+        'Unlocked! 🎉',
+        'All advanced workouts and challenges are open for the next 24 hours.',
+        [{ text: 'Great', onPress: goHome }],
+      );
+    } else {
+      goHome();
+    }
+  };
+
+  const handleShare = () => {
+    Share.share({
+      message: `I just finished "${workoutName}" 💪 ${exerciseCount} exercises, ${Math.round(
+        calories,
+      )} kcal in ${formatTime(sessionMinutes)}.`,
+    }).catch(() => {});
+  };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['left', 'right']}>
       <StatusBar
         barStyle="light-content"
         backgroundColor="transparent"
         translucent
       />
 
-      <ImageBackground
-        source={{
-          uri: 'https://images.unsplash.com/photo-1517836357463-d25dfeac3438?auto=format&fit=crop&w=800&q=80',
-        }}
-        style={styles.headerBackground}
-        imageStyle={{ opacity: 0.8 }}
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <View style={styles.headerOverlay} />
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.scroll}
+        >
+          {/* ── Hero ── */}
+          <View style={[styles.hero, { paddingTop: insets.top + 8 }]}>
+            {confetti.map(c => (
+              <View
+                key={c.id}
+                style={[
+                  styles.confetti,
+                  {
+                    backgroundColor: c.color,
+                    left: c.left,
+                    top: c.top,
+                    transform: [{ rotate: c.rotate }],
+                  },
+                ]}
+              />
+            ))}
 
-        {confetti.map(c => (
-          <ConfettiPiece key={c.id} {...c} />
-        ))}
-
-        <View style={styles.topBar}>
-          <Pressable onPress={() => navigation.navigate('DashBoard')}>
-            <Ionicons name="arrow-back" size={28} color="#FFFFFF" />
-          </Pressable>
-          <View style={styles.topBarRight}>
-            <Text style={styles.reminderText}>Reminder</Text>
-            <Feather name="share-2" size={24} color="#FFFFFF" />
-          </View>
-        </View>
-
-        <View style={styles.titleContainer}>
-          <Text style={styles.mainTitle}>Nice, you've completed exercise!</Text>
-          <Text style={styles.subTitle}>{workoutName}</Text>
-        </View>
-      </ImageBackground>
-
-      <View style={styles.statsCard}>
-        <View style={styles.statItem}>
-          <Text style={styles.statLabel}>Exercises</Text>
-          <Text style={styles.statValue}>{completed.length}</Text>
-        </View>
-        <View style={styles.statDivider} />
-        <View style={styles.statItem}>
-          <Text style={styles.statLabel}>Calorie</Text>
-          <Text style={styles.statValue}>{sessionCalories.toFixed(1)}</Text>
-        </View>
-        <View style={styles.statDivider} />
-        <View style={styles.statItem}>
-          <Text style={styles.statLabel}>Time</Text>
-          <Text style={styles.statValue}>{formatTime(sessionMinutes)}</Text>
-        </View>
-      </View>
-
-      <View style={styles.contentContainer}>
-        <Text style={styles.sectionTitle}>How do you feel</Text>
-        <Text style={styles.sectionSubtitle}>
-          Your feedback will help us provide more suitable workouts for you
-        </Text>
-
-        <View style={styles.feelingContainer}>
-          <Pressable
-            style={styles.feelingItem}
-            onPress={() => setFeeling('too_hard')}
-          >
-            <View
-              style={[
-                styles.feelingEmojiBg,
-                feeling === 'too_hard'
-                  ? styles.selectedBg
-                  : styles.unselectedBg,
-              ]}
-            >
-              <Text style={styles.feelingEmoji}>😫</Text>
-            </View>
-            <Text
-              style={[
-                styles.feelingText,
-                feeling === 'too_hard' && styles.selectedText,
-              ]}
-            >
-              Too hard
-            </Text>
-          </Pressable>
-
-          <Pressable
-            style={styles.feelingItem}
-            onPress={() => setFeeling('just_right')}
-          >
-            <View
-              style={[
-                styles.feelingEmojiBg,
-                feeling === 'just_right'
-                  ? styles.selectedBg
-                  : styles.unselectedBg,
-              ]}
-            >
-              <Text style={styles.feelingEmoji}>😀</Text>
-            </View>
-            <Text
-              style={[
-                styles.feelingText,
-                feeling === 'just_right' && styles.selectedText,
-              ]}
-            >
-              Just right
-            </Text>
-          </Pressable>
-
-          <Pressable
-            style={styles.feelingItem}
-            onPress={() => setFeeling('too_easy')}
-          >
-            <View
-              style={[
-                styles.feelingEmojiBg,
-                feeling === 'too_easy'
-                  ? styles.selectedBg
-                  : styles.unselectedBg,
-              ]}
-            >
-              <Text style={styles.feelingEmoji}>😌</Text>
-            </View>
-            <Text
-              style={[
-                styles.feelingText,
-                feeling === 'too_easy' && styles.selectedText,
-              ]}
-            >
-              Too easy
-            </Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.weightCard}>
-          <Text style={styles.weightLabel}>Weight</Text>
-          <View style={styles.weightRow}>
-            <TextInput
-              style={styles.weightInput}
-              value={weight}
-              onChangeText={setWeight}
-              keyboardType="numeric"
-            />
-            <Text style={styles.weightUnitText}>{unit.toLowerCase()}</Text>
-            <View style={styles.unitToggle}>
+            <View style={styles.heroBar}>
               <Pressable
-                style={[styles.unitBtn, unit === 'KG' && styles.unitBtnActive]}
-                onPress={() => setUnit('KG')}
+                style={styles.heroIcon}
+                onPress={handleFinish}
+                hitSlop={6}
               >
-                <Text
-                  style={[
-                    styles.unitBtnText,
-                    unit === 'KG' && styles.unitBtnTextActive,
-                  ]}
-                >
-                  KG
-                </Text>
+                <Ionicons name="close" size={24} color="#FFFFFF" />
               </Pressable>
               <Pressable
-                style={[styles.unitBtn, unit === 'LB' && styles.unitBtnActive]}
-                onPress={() => setUnit('LB')}
+                style={styles.heroIcon}
+                onPress={handleShare}
+                hitSlop={6}
               >
-                <Text
-                  style={[
-                    styles.unitBtnText,
-                    unit === 'LB' && styles.unitBtnTextActive,
-                  ]}
-                >
-                  LB
-                </Text>
+                <Feather name="share-2" size={20} color="#FFFFFF" />
               </Pressable>
             </View>
+
+            <View style={styles.trophy}>
+              <Ionicons name="trophy" size={44} color="#FFC107" />
+            </View>
+            <Text style={styles.heroTitle}>Workout complete!</Text>
+            <Text style={styles.heroSub} numberOfLines={2}>
+              {workoutName}
+              {isChallenge ? ` · Day ${currentDay} of ${durationDays}` : ''}
+            </Text>
+          </View>
+
+          {/* ── Stats ── */}
+          <View style={styles.statsCard}>
+            <View style={styles.statItem}>
+              <View style={[styles.statIcon, { backgroundColor: '#E8F5E9' }]}>
+                <Feather name="activity" size={18} color="#4CAF50" />
+              </View>
+              <Text style={styles.statValue}>{exerciseCount}</Text>
+              <Text style={styles.statLabel}>Exercises</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statItem}>
+              <View style={[styles.statIcon, { backgroundColor: '#FFF3E0' }]}>
+                <Feather name="zap" size={18} color="#FF9800" />
+              </View>
+              <Text style={styles.statValue}>{Math.round(calories)}</Text>
+              <Text style={styles.statLabel}>Kcal</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statItem}>
+              <View style={[styles.statIcon, { backgroundColor: '#E3F2FD' }]}>
+                <Feather name="clock" size={18} color={PRIMARY} />
+              </View>
+              <Text style={styles.statValue}>{formatTime(sessionMinutes)}</Text>
+              <Text style={styles.statLabel}>Time</Text>
+            </View>
+          </View>
+
+          {/* ── Challenge progress ── */}
+          {isChallenge && durationDays > 0 && (
+            <View style={styles.card}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.cardTitle}>Challenge progress</Text>
+                <Text style={styles.cardHint}>
+                  Day {currentDay}/{durationDays}
+                </Text>
+              </View>
+              <View style={styles.progressTrack}>
+                <View
+                  style={[
+                    styles.progressFill,
+                    {
+                      width: `${Math.min(
+                        (currentDay / durationDays) * 100,
+                        100,
+                      )}%`,
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+          )}
+
+          {/* ── Feedback ── */}
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>How did it feel?</Text>
+            <Text style={styles.cardHint}>
+              Your feedback helps us suggest the right workouts.
+            </Text>
+            <View style={styles.feelingRow}>
+              {FEELINGS.map(f => {
+                const selected = feeling === f.key;
+                return (
+                  <Pressable
+                    key={f.key}
+                    style={[styles.feeling, selected && styles.feelingSelected]}
+                    onPress={() => setFeeling(f.key)}
+                  >
+                    <Text style={styles.feelingEmoji}>{f.emoji}</Text>
+                    <Text
+                      style={[
+                        styles.feelingText,
+                        selected && styles.feelingTextSelected,
+                      ]}
+                    >
+                      {f.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* ── Weight ── */}
+          <View style={styles.card}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.cardTitle}>Today's weight</Text>
+              <Text style={styles.cardHint}>Optional</Text>
+            </View>
+            <View style={styles.weightRow}>
+              <TextInput
+                style={styles.weightInput}
+                value={weight}
+                onChangeText={setWeight}
+                keyboardType="decimal-pad"
+                placeholder="0.0"
+                placeholderTextColor="#C4C4C4"
+                maxLength={6}
+              />
+              <Text style={styles.weightUnit}>{unit.toLowerCase()}</Text>
+              <View style={styles.unitToggle}>
+                {['KG', 'LB'].map(u => (
+                  <Pressable
+                    key={u}
+                    style={[styles.unitBtn, unit === u && styles.unitBtnActive]}
+                    onPress={() => setUnit(u)}
+                  >
+                    <Text
+                      style={[
+                        styles.unitBtnText,
+                        unit === u && styles.unitBtnTextActive,
+                      ]}
+                    >
+                      {u}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          </View>
+        </ScrollView>
+
+        {/* ── Finish ── */}
+        <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 14 }]}>
+          <Pressable
+            style={({ pressed }) => [
+              styles.finishBtn,
+              pressed && styles.pressed,
+            ]}
+            onPress={handleFinish}
+            disabled={saving}
+          >
+            {saving ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.finishText}>Finish</Text>
+            )}
+          </Pressable>
+        </View>
+      </KeyboardAvoidingView>
+
+      {/* ── Opt-in rewarded bonus ── */}
+      <RewardedUnlockModal
+        visible={showOffer}
+        eyebrow="Bonus reward"
+        itemName="Unlock all advanced workouts"
+        description="Watch a short video ad to unlock every advanced workout and challenge for 24 hours."
+        cancelLabel="No thanks"
+        onWatch={handleWatchReward}
+        onClose={() => {
+          setShowOffer(false);
+          goHome();
+        }}
+      />
+
+      {rewardLoading && (
+        <View style={styles.loaderOverlay}>
+          <View style={styles.loaderCard}>
+            <ActivityIndicator size="large" color={PRIMARY} />
+            <Text style={styles.loaderText}>Loading ad...</Text>
           </View>
         </View>
-
-        <View style={styles.bmiCard}>
-          <Text style={styles.bmiLabel}>BMI(kg/m²)</Text>
-          <Feather name="edit-2" size={16} color="#8E8E93" />
-        </View>
-      </View>
-
-      <View style={styles.bottomBar}>
-        <Pressable style={styles.nextButton} onPress={handleNext}>
-          <Text style={styles.nextButtonText}>Next</Text>
-        </Pressable>
-      </View>
+      )}
     </SafeAreaView>
   );
 };
@@ -281,223 +426,261 @@ const WorkoutCompleteScreen = () => {
 export default WorkoutCompleteScreen;
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  pressed: { opacity: 0.85 },
   container: {
     flex: 1,
-    backgroundColor: '#F5F5F5',
+    backgroundColor: '#F4F6FA',
   },
-  headerBackground: {
-    height: 350,
-    backgroundColor: '#000',
+  scroll: {
+    paddingBottom: 24,
   },
-  headerOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+
+  // Hero
+  hero: {
+    backgroundColor: PRIMARY,
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingBottom: 64,
+    borderBottomLeftRadius: 32,
+    borderBottomRightRadius: 32,
+    overflow: 'hidden',
   },
   confetti: {
     position: 'absolute',
-    width: 8,
-    height: 15,
+    width: 7,
+    height: 14,
     borderRadius: 2,
+    opacity: 0.9,
   },
-  topBar: {
+  heroBar: {
+    alignSelf: 'stretch',
     flexDirection: 'row',
     justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  heroIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: Platform.OS === 'ios' ? 50 : StatusBar.currentHeight + 10,
-    zIndex: 10,
   },
-  topBarRight: {
-    flexDirection: 'row',
+  trophy: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    justifyContent: 'center',
     alignItems: 'center',
+    marginBottom: 14,
   },
-  reminderText: {
+  heroTitle: {
     color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '600',
-    marginRight: 15,
-  },
-  titleContainer: {
-    position: 'absolute',
-    bottom: 80,
-    left: 20,
-    right: 20,
-  },
-  mainTitle: {
-    color: '#FFFFFF',
-    fontSize: 32,
+    fontSize: 28,
     fontWeight: '800',
-    lineHeight: 40,
-    marginBottom: 10,
+    textAlign: 'center',
   },
-  subTitle: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '500',
+  heroSub: {
+    color: 'rgba(255,255,255,0.85)',
+    fontSize: 15,
+    marginTop: 6,
+    textAlign: 'center',
   },
+
+  // Stats
   statsCard: {
     flexDirection: 'row',
     backgroundColor: '#FFFFFF',
     marginHorizontal: 20,
-    borderRadius: 16,
-    paddingVertical: 20,
     marginTop: -40,
-    elevation: 8,
+    borderRadius: 20,
+    paddingVertical: 18,
+    elevation: 6,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.08,
     shadowRadius: 12,
   },
   statItem: {
     flex: 1,
     alignItems: 'center',
   },
-  statLabel: {
-    fontSize: 14,
-    color: '#8E8E93',
+  statIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
     marginBottom: 8,
   },
   statValue: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: '800',
-    color: '#0066FF',
+    color: '#1A1A1A',
+    fontVariant: ['tabular-nums'],
+  },
+  statLabel: {
+    fontSize: 12,
+    color: '#8E8E93',
+    marginTop: 2,
   },
   statDivider: {
-    width: 1,
-    backgroundColor: '#F0F0F0',
-    marginVertical: 5,
+    width: StyleSheet.hairlineWidth,
+    backgroundColor: '#E6E6E6',
+    marginVertical: 6,
   },
-  contentContainer: {
-    flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 30,
+
+  // Cards
+  card: {
+    backgroundColor: '#FFFFFF',
+    marginHorizontal: 20,
+    marginTop: 14,
+    borderRadius: 20,
+    padding: 18,
   },
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#1A1A1A',
-    marginBottom: 8,
-  },
-  sectionSubtitle: {
-    fontSize: 14,
-    color: '#8E8E93',
-    lineHeight: 20,
-    marginBottom: 25,
-  },
-  feelingContainer: {
+  rowBetween: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 30,
-  },
-  feelingItem: {
     alignItems: 'center',
-    flex: 1,
   },
-  feelingEmojiBg: {
-    width: 70,
-    height: 70,
-    borderRadius: 35,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  selectedBg: {
-    backgroundColor: '#FFC107',
-  },
-  unselectedBg: {
-    backgroundColor: '#E0E0E0',
-  },
-  feelingEmoji: {
-    fontSize: 32,
-  },
-  feelingText: {
-    fontSize: 14,
-    color: '#8E8E93',
-    fontWeight: '600',
-  },
-  selectedText: {
-    color: '#1A1A1A',
-  },
-  weightCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 15,
-  },
-  weightLabel: {
-    fontSize: 16,
+  cardTitle: {
+    fontSize: 17,
     fontWeight: '700',
     color: '#1A1A1A',
-    marginBottom: 10,
   },
+  cardHint: {
+    fontSize: 13,
+    color: '#8E8E93',
+    marginTop: 2,
+  },
+  progressTrack: {
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#EEF2F8',
+    marginTop: 12,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#4CAF50',
+  },
+
+  // Feeling
+  feelingRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 14,
+  },
+  feeling: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 12,
+    marginHorizontal: 4,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: '#EEF0F4',
+    backgroundColor: '#FAFBFC',
+  },
+  feelingSelected: {
+    borderColor: PRIMARY,
+    backgroundColor: '#EAF2FF',
+  },
+  feelingEmoji: {
+    fontSize: 30,
+  },
+  feelingText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#8E8E93',
+    marginTop: 6,
+  },
+  feelingTextSelected: {
+    color: PRIMARY,
+  },
+
+  // Weight
   weightRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E0E0E0',
-    paddingBottom: 10,
+    marginTop: 12,
   },
   weightInput: {
-    fontSize: 24,
-    fontWeight: '700',
+    fontSize: 28,
+    fontWeight: '800',
     color: '#1A1A1A',
     padding: 0,
-    minWidth: 60,
+    minWidth: 70,
   },
-  weightUnitText: {
-    fontSize: 16,
-    color: '#1A1A1A',
+  weightUnit: {
     flex: 1,
+    fontSize: 16,
+    color: '#8E8E93',
+    marginLeft: 6,
   },
   unitToggle: {
     flexDirection: 'row',
-    backgroundColor: '#F5F5F5',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#0066FF',
-    overflow: 'hidden',
+    backgroundColor: '#F1F3F7',
+    borderRadius: 12,
+    padding: 3,
   },
   unitBtn: {
     paddingHorizontal: 16,
     paddingVertical: 8,
+    borderRadius: 10,
   },
   unitBtnActive: {
-    backgroundColor: '#0066FF',
+    backgroundColor: PRIMARY,
   },
   unitBtnText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#0066FF',
+    color: '#6B6B70',
   },
   unitBtnTextActive: {
     color: '#FFFFFF',
   },
-  bmiCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 20,
-  },
-  bmiLabel: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#1A1A1A',
-  },
+
+  // Bottom
   bottomBar: {
-    backgroundColor: '#F5F5F5',
-    padding: 20,
-    paddingBottom: Platform.OS === 'ios' ? 35 : 20,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    backgroundColor: '#F4F6FA',
   },
-  nextButton: {
-    backgroundColor: '#0066FF',
-    paddingVertical: 16,
-    borderRadius: 30,
+  finishBtn: {
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: PRIMARY,
+    justifyContent: 'center',
     alignItems: 'center',
   },
-  nextButtonText: {
+  finishText: {
     color: '#FFFFFF',
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: '800',
+  },
+
+  // Reward loader (plain View so the full-screen ad can open)
+  loaderOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 20,
+    elevation: 20,
+  },
+  loaderCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    paddingVertical: 24,
+    paddingHorizontal: 32,
+    alignItems: 'center',
+  },
+  loaderText: {
+    marginTop: 12,
+    fontSize: 15,
+    color: '#333333',
   },
 });

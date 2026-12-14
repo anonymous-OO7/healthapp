@@ -30,6 +30,9 @@ const PROD_REWARDED_IDS = {
   // TODO: create a dedicated "Recipes" rewarded unit in AdMob and paste it
   // here. Until then the challenges unit is reused (works fine).
   recipes: 'ca-app-pub-2888315269414105/2952125952',
+  // TODO: create a "Workout complete" rewarded unit and paste it here.
+  // Until then the Body Focus unit is reused (works fine).
+  workoutComplete: 'ca-app-pub-2888315269414105/6616038798',
 };
 
 export const getRewardedUnitId = placement => {
